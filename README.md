@@ -165,8 +165,8 @@ GitHub Actions runs the unit/integration suite and Playwright end-to-end tests o
 
 ## Deployment
 
-- **Live demo:** [manjamai.vercel.app](https://manjamai.vercel.app/)
-- The application is also deployed on Cloudflare; the Vercel deployment is the primary public demo linked from this repository.
+- **Primary live demo (Vercel):** [manjamai.vercel.app](https://manjamai.vercel.app/)
+- **Cloudflare deployment:** [testo-ai.mahmoudeq02.workers.dev](https://testo-ai.mahmoudeq02.workers.dev/)
 
 ## Roadmap
 
