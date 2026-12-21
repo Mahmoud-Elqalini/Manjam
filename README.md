@@ -24,7 +24,7 @@
 </p>
 
 <p align="center">
-  <a href="https://testo-ai-three.vercel.app"><strong>Live demo</strong></a>
+  <a href="https://manjamai.vercel.app/"><strong>Live demo</strong></a>
 </p>
 
 > **Project status:** Manjam is under active development. It is the current product name; this repository retains its original **Testo.ai** name while the remaining legacy identifiers are migrated.
@@ -162,6 +162,11 @@ npm run test:e2e
 ```
 
 GitHub Actions runs the unit/integration suite and Playwright end-to-end tests on pushes and pull requests targeting `main`.
+
+## Deployment
+
+- **Live demo:** [manjamai.vercel.app](https://manjamai.vercel.app/)
+- The application is also deployed on Cloudflare; the Vercel deployment is the primary public demo linked from this repository.
 
 ## Roadmap
 
