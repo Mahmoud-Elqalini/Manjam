@@ -15,6 +15,14 @@
   Arabic/English · RTL/LTR · Light/Dark · Relationship-based authorization · Server-enforced exam integrity
 </p>
 
+<p align="center">
+  <img src="https://img.shields.io/badge/Next.js-16-black?logo=next.js" alt="Next.js 16" />
+  <img src="https://img.shields.io/badge/React-19-61dafb?logo=react&logoColor=black" alt="React 19" />
+  <img src="https://img.shields.io/badge/TypeScript-5-3178c6?logo=typescript&logoColor=white" alt="TypeScript" />
+  <img src="https://img.shields.io/badge/Supabase-PostgreSQL-3ecf8e?logo=supabase&logoColor=white" alt="Supabase and PostgreSQL" />
+  <a href="https://github.com/Mahmoud-Elqalini/Testo.ai/actions/workflows/playwright.yml"><img src="https://github.com/Mahmoud-Elqalini/Testo.ai/actions/workflows/playwright.yml/badge.svg" alt="Playwright Tests" /></a>
+</p>
+
 > **Project status:** Manjam is under active development. It is the current product name; this repository retains its original **Testo.ai** name while the remaining legacy identifiers are migrated.
 
 ## Overview
@@ -22,6 +30,17 @@
 Manjam helps instructors create groups and timed exams, invite participants, and control exactly who can access each assessment. Learners use the same unified account to join groups, take exams, autosave answers, and review their results when grading is complete.
 
 The platform was designed around a simple principle: **exam integrity and authorization should be enforced by the server and database, not trusted to the browser.**
+
+### Full-stack scope
+
+| Layer | Implemented scope |
+| --- | --- |
+| Product UI | 15 Next.js routes covering public discovery, authentication, unified dashboard, teaching, groups, exam creation/publishing, exam taking, and results |
+| Application services | Typed TypeScript services for identity, groups, invitations, exams, attempts, dashboard data, preferences, and results |
+| Backend | Supabase Auth, PostgreSQL, SQL RPCs, triggers, `pg_cron`, and 4 Edge Functions for the secure attempt lifecycle |
+| Database evolution | 24 versioned migrations covering schema, Row Level Security, relationship-based authorization, invitations, timing, grading visibility, and integrity constraints |
+| Quality | 62 unit, integration, security, visual, and end-to-end test/spec files, plus GitHub Actions CI |
+| Experience | Arabic RTL and English LTR, light/dark themes, responsive layouts, debounced autosave, and offline-aware exam behavior |
 
 ## What Manjam does
 
