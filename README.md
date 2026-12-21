@@ -23,6 +23,10 @@
   <a href="https://github.com/Mahmoud-Elqalini/Testo.ai/actions/workflows/playwright.yml"><img src="https://github.com/Mahmoud-Elqalini/Testo.ai/actions/workflows/playwright.yml/badge.svg" alt="Playwright Tests" /></a>
 </p>
 
+<p align="center">
+  <a href="https://testo-ai-three.vercel.app"><strong>Live demo</strong></a>
+</p>
+
 > **Project status:** Manjam is under active development. It is the current product name; this repository retains its original **Testo.ai** name while the remaining legacy identifiers are migrated.
 
 ## Overview
@@ -55,12 +59,12 @@ The platform was designed around a simple principle: **exam integrity and author
 ## Highlights
 
 - **Unified identity:** one account can both learn and teach; access depends on ownership, membership, or participation rather than a fixed student/admin role.
-- **Secure group invitations:** invitation codes are hashed at rest, expire automatically, can be rotated or revoked, and are protected by rate limiting and generic failure responses.
+- **Secure group invitations:** invitation codes are hashed at rest, expire automatically, can be rotated or revoked, and are protected by rate limiting (temporary block after repeated failed attempts) and generic failure responses.
 - **Server-authoritative timing:** every attempt shares the exam's fixed deadline. Late joiners receive only the remaining time, and expired attempts are closed automatically with `pg_cron`.
 - **Debounced autosave:** MCQ and essay answers save automatically with visible sync state, without sending a request on every keystroke.
 - **Protected grading data:** correct choices and essay reference answers are never included in the participant's exam payload. They are revealed only after a closed attempt is fully graded.
 - **Bilingual, accessible experience:** full Arabic RTL and English LTR layouts, light and dark themes, responsive dashboards, keyboard focus states, and localized empty/error states.
-- **Public course discovery:** a public Manjam home page presents real featured-course data without exposing private learner or course information.
+- **Public course discovery:** a public Manjam home page includes course search, currently backed by development fixtures (`NEXT_PUBLIC_USE_MOCK_COURSES`) while the courses feature is in progress.
 
 ## Security by design
 
@@ -163,6 +167,7 @@ GitHub Actions runs the unit/integration suite and Playwright end-to-end tests o
 
 Manjam is being expanded in documented, spec-driven stages. Current planned areas include:
 
+- Courses
 - Automated grading workflows
 - Notifications
 - Instructor insights and reporting
