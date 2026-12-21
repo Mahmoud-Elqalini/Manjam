@@ -1,36 +1,157 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="public/images/logo/manjam-logo-horizontal-dark.svg">
+    <img src="public/images/logo/manjam-logo-horizontal-light.svg" alt="Manjam" width="300">
+  </picture>
+</p>
 
-## Getting Started
+<h1 align="center">Manjam | منجم</h1>
 
-First, run the development server:
+<p align="center">
+  <strong>A secure, bilingual learning and examination platform built with Next.js, TypeScript, and Supabase.</strong>
+</p>
+
+<p align="center">
+  Arabic/English · RTL/LTR · Light/Dark · Relationship-based authorization · Server-enforced exam integrity
+</p>
+
+> **Project status:** Manjam is under active development. It is the current product name; this repository retains its original **Testo.ai** name while the remaining legacy identifiers are migrated.
+
+## Overview
+
+Manjam helps instructors create groups and timed exams, invite participants, and control exactly who can access each assessment. Learners use the same unified account to join groups, take exams, autosave answers, and review their results when grading is complete.
+
+The platform was designed around a simple principle: **exam integrity and authorization should be enforced by the server and database, not trusted to the browser.**
+
+## What Manjam does
+
+| Teaching | Learning |
+| --- | --- |
+| Create and manage groups | Join groups through invitation codes |
+| Build MCQ and essay exams with weighted questions | See upcoming and previous exams in one dashboard |
+| Schedule and publish exams for selected groups | Take timed exams with automatic answer saving |
+| Rotate, revoke, or expire group invitations | Resume an in-progress attempt safely |
+| Review participant attempts and results | View scores and question breakdowns after grading |
+
+## Highlights
+
+- **Unified identity:** one account can both learn and teach; access depends on ownership, membership, or participation rather than a fixed student/admin role.
+- **Secure group invitations:** invitation codes are hashed at rest, expire automatically, can be rotated or revoked, and are protected by rate limiting and generic failure responses.
+- **Server-authoritative timing:** every attempt shares the exam's fixed deadline. Late joiners receive only the remaining time, and expired attempts are closed automatically with `pg_cron`.
+- **Debounced autosave:** MCQ and essay answers save automatically with visible sync state, without sending a request on every keystroke.
+- **Protected grading data:** correct choices and essay reference answers are never included in the participant's exam payload. They are revealed only after a closed attempt is fully graded.
+- **Bilingual, accessible experience:** full Arabic RTL and English LTR layouts, light and dark themes, responsive dashboards, keyboard focus states, and localized empty/error states.
+- **Public course discovery:** a public Manjam home page presents real featured-course data without exposing private learner or course information.
+
+## Security by design
+
+Manjam treats authorization as a database concern, not a UI convenience:
+
+- PostgreSQL **Row Level Security (RLS)** protects groups, exams, attempts, answers, profiles, and results.
+- Sensitive attempt operations run through Supabase **Edge Functions** and database RPCs using the caller's authenticated identity.
+- Client-supplied user IDs and relationship claims are never trusted for authorization.
+- Exam owners cannot take their own exams, and group owners cannot join their own groups.
+- Profile visibility is minimized: owners can see only the participant information required for a legitimate group or exam relationship.
+- Exam content becomes immutable once the first attempt starts, so every participant receives the same questions and conditions.
+- Security behavior is covered by dedicated allow/deny tests for RLS policies, RPCs, triggers, and Edge Function paths.
+
+## Tech stack
+
+| Area | Technologies |
+| --- | --- |
+| Frontend | Next.js 16, React 19, TypeScript, Tailwind CSS 4, TanStack Query, Lucide |
+| Backend | Supabase Auth, PostgreSQL, Row Level Security, SQL RPCs, Edge Functions, `pg_cron` |
+| Testing | Vitest, Testing Library, Playwright, Supabase security/integration tests |
+| Quality | ESLint, TypeScript, GitHub Actions CI |
+| Product process | Spec-driven development, documented design system, versioned database migrations |
+
+## Architecture
+
+```text
+src/
+  app/          Next.js routes for public, dashboard, teaching, and exam flows
+  components/   Shared UI, dashboard, group, exam, and results components
+  lib/
+    services/   Typed application services for exams, groups, attempts, and results
+    supabase/   Browser/server Supabase clients
+    i18n/       Arabic and English localization
+  locales/      Arabic and English message catalogs
+
+supabase/
+  migrations/   Versioned schema, RLS, RPC, trigger, and cron migrations
+  functions/    Edge Functions for the secure attempt lifecycle
+  tests/        Database and authorization security checks
+
+specs/          Product specifications, plans, research, and task breakdowns
+tests/          Unit, security, visual, and end-to-end tests
+```
+
+The database currently evolves through **24 versioned migrations**, with four Edge Functions handling the attempt lifecycle: `start-attempt`, `get-exam-questions`, `save-answer`, and `submit-attempt`.
+
+## Getting started
+
+### Prerequisites
+
+- Node.js version specified in [`.nvmrc`](.nvmrc)
+- npm
+- Docker, for the local Supabase stack
+
+### Run locally
+
+```bash
+git clone https://github.com/Mahmoud-Elqalini/Testo.ai.git
+cd Testo.ai
+npm ci
+npx supabase start
+cp .env.example .env.local
+```
+
+Fill `.env.local` with the local values reported by:
+
+```bash
+npx supabase status
+```
+
+Then serve the Edge Functions in one terminal:
+
+```bash
+npx supabase functions serve
+```
+
+And start the web application in another:
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+> `SUPABASE_SERVICE_ROLE_KEY` is used only by integration tests. Never expose it to the browser or commit a real key.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Quality checks
 
-## Learn More
+```bash
+npm run lint
+npm test
+npm run build
+npx playwright install
+npm run test:e2e
+```
 
-To learn more about Next.js, take a look at the following resources:
+GitHub Actions runs the unit/integration suite and Playwright end-to-end tests on pushes and pull requests targeting `main`.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Roadmap
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Manjam is being expanded in documented, spec-driven stages. Current planned areas include:
 
-## Deploy on Vercel
+- Automated grading workflows
+- Notifications
+- Instructor insights and reporting
+- Continued migration of legacy Testo identifiers to the Manjam brand
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Author
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Built by **[Mahmoud Elqalini](https://github.com/Mahmoud-Elqalini)**.
+
+- LinkedIn: [mahmoudelqalini](https://www.linkedin.com/in/mahmoudelqalini/)
+- GitHub: [Mahmoud-Elqalini](https://github.com/Mahmoud-Elqalini)
