@@ -20,14 +20,14 @@
   <img src="https://img.shields.io/badge/React-19-61dafb?logo=react&logoColor=black" alt="React 19" />
   <img src="https://img.shields.io/badge/TypeScript-5-3178c6?logo=typescript&logoColor=white" alt="TypeScript" />
   <img src="https://img.shields.io/badge/Supabase-PostgreSQL-3ecf8e?logo=supabase&logoColor=white" alt="Supabase and PostgreSQL" />
-  <a href="https://github.com/Mahmoud-Elqalini/Testo.ai/actions/workflows/playwright.yml"><img src="https://github.com/Mahmoud-Elqalini/Testo.ai/actions/workflows/playwright.yml/badge.svg" alt="Playwright Tests" /></a>
+  <a href="https://github.com/Mahmoud-Elqalini/Manjam/actions/workflows/playwright.yml"><img src="https://github.com/Mahmoud-Elqalini/Manjam/actions/workflows/playwright.yml/badge.svg" alt="Playwright Tests" /></a>
 </p>
 
 <p align="center">
   <a href="https://manjamai.vercel.app/"><strong>Live demo</strong></a>
 </p>
 
-> **Project status:** Manjam is under active development. It is the current product name; this repository retains its original **Testo.ai** name while the remaining legacy identifiers are migrated.
+> **Project status:** Manjam is under active development.
 
 ## Overview
 
@@ -122,8 +122,8 @@ The database currently evolves through **24 versioned migrations**, with four Ed
 ### Run locally
 
 ```bash
-git clone https://github.com/Mahmoud-Elqalini/Testo.ai.git
-cd Testo.ai
+git clone https://github.com/Mahmoud-Elqalini/Manjam.git
+cd Manjam
 npm ci
 npx supabase start
 cp .env.example .env.local
