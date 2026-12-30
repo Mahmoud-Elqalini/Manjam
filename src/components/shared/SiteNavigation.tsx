@@ -280,7 +280,8 @@ export function SiteNavigation({ children }: { children: ReactNode }) {
   const isJoinedGroupsRoute = pathname === '/student/join-group'
   const isLearningExamRoute = pathname.startsWith('/student/exam/') || pathname.startsWith('/student/results/')
   const isTeachingExamRoute = pathname.startsWith('/admin/exams/')
-  const coursesOpen = expandedSections.courses ?? false
+  const isTeachingCoursesRoute = pathname.startsWith('/dashboard/courses')
+  const coursesOpen = expandedSections.courses ?? isTeachingCoursesRoute
   const groupsOpen = expandedSections.groups ?? (isGroupsRoute || isJoinedGroupsRoute)
   const examsOpen = expandedSections.exams ?? (isLearningExamRoute || isTeachingExamRoute)
   const avatarLabel = account?.fullName
@@ -411,7 +412,7 @@ export function SiteNavigation({ children }: { children: ReactNode }) {
                 </button>
                 <ul id="drawer-courses-list" className="dashboard-nav-sublist" hidden={!coursesOpen}>
                   {disabledItem('courses-learning', t('nav.enrolled'), 'courses', false, true)}
-                  {disabledItem('courses-teaching', t('nav.publishedCourses'), 'courses', false, true)}
+                  <li><Link className={`dashboard-nav-item${isTeachingCoursesRoute ? ' is-active' : ''}`} href="/dashboard/courses" aria-current={pathname === '/dashboard/courses' ? 'page' : undefined} onClick={closeForNavigation}><span>{t('courses.title')}</span></Link></li>
                 </ul>
               </li>
               <li>

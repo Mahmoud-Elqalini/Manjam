@@ -115,14 +115,13 @@ export default function DashboardPage() {
           </button>
         </div>
         <div className="testo-dashboard-create-grid">
-          <button className="testo-dashboard-create-card is-soon" type="button" disabled>
+          <Link href="/dashboard/courses" className="testo-dashboard-create-card is-neutral">
             <span className="testo-dashboard-create-icon"><BookOpen size={22} strokeWidth={2} aria-hidden="true" /></span>
             <span className="testo-dashboard-create-copy">
               <strong>{t('dashboard.createCourseAction')}</strong>
               <span>{t('dashboard.createCourseDescription')}</span>
             </span>
-            <small>{t('nav.soon')}</small>
-          </button>
+          </Link>
           <Link href="/admin/exams/create" className="testo-dashboard-create-card is-primary">
             <span className="testo-dashboard-create-icon"><FileText size={22} strokeWidth={2} aria-hidden="true" /></span>
             <span className="testo-dashboard-create-copy">

@@ -1,7 +1,7 @@
 import * as React from 'react'
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: 'primary' | 'secondary' | 'ghost'
+  variant?: 'primary' | 'secondary' | 'ghost' | 'danger'
   loading?: boolean
   fullWidth?: boolean
 }
@@ -12,7 +12,8 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     const variants = {
       primary: 'bg-primary text-on-primary hover:bg-primary-hover focus-visible:ring-primary',
       secondary: 'border border-border-strong bg-neutral-chip-bg text-text hover:bg-surface-soft dark:bg-surface-soft dark:text-text dark:hover:bg-surface-soft focus-visible:ring-primary',
-      ghost: 'hover:bg-neutral-chip-bg dark:hover:bg-surface-soft text-text dark:text-on-primary focus-visible:ring-primary',
+      ghost: 'hover:bg-neutral-chip-bg dark:hover:bg-surface-soft text-text focus-visible:ring-primary',
+      danger: 'border border-danger-border bg-danger-soft text-danger-text hover:border-danger-text focus-visible:ring-danger-text',
     }
     const widthStyles = fullWidth ? 'w-full' : ''
     const paddingStyles = 'h-10 py-2 px-4'
