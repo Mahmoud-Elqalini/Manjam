@@ -1,4 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { validateCourseMarkdown } from '../courses/policy/course-markdown'
+
+export { validateCourseMarkdown } from '../courses/policy/course-markdown'
+export type { CourseMarkdownErrorCode } from '../courses/policy/course-markdown'
 
 /**
  * Course authoring service (spec 008, T009).
@@ -61,46 +65,6 @@ export class CourseAuthoringError extends Error {
     this.name = 'CourseAuthoringError'
     this.code = code
   }
-}
-
-// ---------------------------------------------------------------------------
-// Markdown validation
-// ---------------------------------------------------------------------------
-
-export type CourseMarkdownErrorCode =
-  | 'markdown_links_not_allowed'
-  | 'markdown_images_not_allowed'
-  | 'markdown_html_not_allowed'
-
-const MARKDOWN_IMAGE = /!\[[^\]]*\]\s*(\([^)]*\)|\[[^\]]*\])/
-const MARKDOWN_LINK = /\[[^\]]+\]\s*(\([^)]*\)|\[[^\]]+\])/
-const MARKDOWN_REFERENCE_DEFINITION = /^\s{0,3}\[[^\]]+\]:\s*\S+/m
-const AUTOLINK = /<(?:https?|ftp|mailto):[^>\s]+>/i
-const BARE_URL = /\b(?:https?:\/\/|www\.)[^\s<>()[\]]+/i
-const JAVASCRIPT_URL = /javascript\s*:/i
-const HTML_TAG = /<!--|<\/?[a-zA-Z][a-zA-Z0-9-]*(\s[^>]*)?\/?>/
-
-/**
- * Course Markdown (data-model) disallows links and images; raw HTML and
- * javascript: URLs are rejected too. Returns an error code, or null when
- * the text is acceptable.
- */
-export function validateCourseMarkdown(text: string | null): CourseMarkdownErrorCode | null {
-  if (!text) return null
-  // Images first: image syntax contains link syntax.
-  if (MARKDOWN_IMAGE.test(text)) return 'markdown_images_not_allowed'
-  if (
-    JAVASCRIPT_URL.test(text) ||
-    MARKDOWN_LINK.test(text) ||
-    MARKDOWN_REFERENCE_DEFINITION.test(text) ||
-    AUTOLINK.test(text)
-  ) {
-    return 'markdown_links_not_allowed'
-  }
-  // Raw HTML before bare URLs so <a href="https://…"> reports as HTML.
-  if (HTML_TAG.test(text)) return 'markdown_html_not_allowed'
-  if (BARE_URL.test(text)) return 'markdown_links_not_allowed'
-  return null
 }
 
 function assertValidCourseMarkdown(description: string | null): void {
@@ -361,6 +325,7 @@ export async function createLesson(
   title: string,
   description: string | null,
 ): Promise<AuthoredLesson> {
+  assertValidCourseMarkdown(description)
   const envelope = await callRpc(client, 'lesson_create', {
     p_course_id: courseId,
     p_title: title,
@@ -375,6 +340,7 @@ export async function updateLesson(
   title: string,
   description: string | null,
 ): Promise<AuthoredLesson> {
+  assertValidCourseMarkdown(description)
   const envelope = await callRpc(client, 'lesson_update', {
     p_lesson_id: lessonId,
     p_title: title,
@@ -397,4 +363,37 @@ export async function reorderLessons(
     p_lesson_ids: lessonIds,
   })
   return mapLessons(envelope.lessons)
+}
+
+// ---------------------------------------------------------------------------
+// Create eligibility: age + teacher approval gate the create form
+// (review of dfa7daa). Until age registration (T060) exists, ineligible
+// users get an explanation instead of a form that can only fail.
+// ---------------------------------------------------------------------------
+
+export interface RegistrationAgeStatus {
+  demographicsRegistered: boolean
+  isAdult: boolean
+}
+
+export type CreateEligibility = 'eligible' | 'age_unverified' | 'under_18' | 'not_approved'
+
+export function deriveCreateEligibility(
+  age: RegistrationAgeStatus | null,
+  teacherStatus: string | null,
+): CreateEligibility {
+  if (!age || !age.demographicsRegistered) return 'age_unverified'
+  if (!age.isAdult) return 'under_18'
+  if (teacherStatus !== 'approved') return 'not_approved'
+  return 'eligible'
+}
+
+export async function getRegistrationAgeStatus(
+  client: SupabaseClient,
+): Promise<RegistrationAgeStatus> {
+  const envelope = await callRpc(client, 'registration_age_status')
+  return {
+    demographicsRegistered: envelope.demographics_registered === true,
+    isAdult: envelope.is_adult === true,
+  }
 }

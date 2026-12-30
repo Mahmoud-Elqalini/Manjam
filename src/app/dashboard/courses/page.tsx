@@ -13,6 +13,9 @@ import { createClient } from '@/lib/supabase/client'
 import {
   createCourse,
   deriveCourseSetupSteps,
+  deriveCreateEligibility,
+  getRegistrationAgeStatus,
+  type RegistrationAgeStatus,
   listMyCourses,
   submittedCourseIdFromSearch,
   type AuthoredCourse,
@@ -28,6 +31,12 @@ import {
   formStateToCourseInput,
   type CourseFormState,
 } from '@/components/courses/course-authoring-ui'
+import {
+  applyAsTeacher,
+  getTeacherApplicationStatus,
+  type OwnTeacherApplication,
+} from '@/lib/services/operator-service'
+import { TeacherApplicationCard, operatorErrorMessage } from '@/components/courses/operator-ui'
 
 export default function MyCoursesPage() {
   const router = useRouter()
@@ -38,6 +47,14 @@ export default function MyCoursesPage() {
   const [form, setForm] = useState<CourseFormState>(emptyCourseForm)
   const [creating, setCreating] = useState(false)
   const [createError, setCreateError] = useState('')
+  // Teacher approval gates course creation (T008). Null until the status RPC
+  // answers; approved publishers keep the existing create UI unchanged.
+  const [teacherApplication, setTeacherApplication] = useState<OwnTeacherApplication | null>(null)
+  const [ageStatus, setAgeStatus] = useState<RegistrationAgeStatus | null>(null)
+  const [teacherStatusError, setTeacherStatusError] = useState('')
+  const [applying, setApplying] = useState(false)
+  const [applyError, setApplyError] = useState('')
+  const [applyNotice, setApplyNotice] = useState('')
   // Arriving from a first-course submit (?submitted=<courseId>): show the
   // in-review notice once. Read lazily on the client (the notice only
   // renders after loading, so server/client first paint still match).
@@ -53,6 +70,7 @@ export default function MyCoursesPage() {
   const load = useCallback(async () => {
     setLoading(true)
     setLoadError('')
+    setTeacherStatusError('')
     try {
       const supabase = createClient()
       const { data: { user } } = await supabase.auth.getUser()
@@ -60,7 +78,17 @@ export default function MyCoursesPage() {
         router.replace('/login')
         return
       }
-      setCourses(await listMyCourses(supabase))
+      const [myCourses, age, application] = await Promise.all([
+        listMyCourses(supabase),
+        getRegistrationAgeStatus(supabase).catch(() => null),
+        getTeacherApplicationStatus(supabase).catch((error: unknown) => {
+          setTeacherStatusError(operatorErrorMessage(t, error))
+          return null
+        }),
+      ])
+      setCourses(myCourses)
+      setTeacherApplication(application)
+      setAgeStatus(age)
     } catch (error) {
       setLoadError(courseErrorMessage(t, error))
     } finally {
@@ -89,6 +117,36 @@ export default function MyCoursesPage() {
     }
   }
 
+  async function handleApply() {
+    const termsVersion = teacherApplication?.currentTermsVersion
+    if (!termsVersion) return
+    setApplying(true)
+    setApplyError('')
+    setApplyNotice('')
+    try {
+      const supabase = createClient()
+      const { data: { user } } = await supabase.auth.getUser()
+      if (!user) {
+        router.replace('/login')
+        return
+      }
+      await applyAsTeacher(supabase, termsVersion)
+      setTeacherApplication(await getTeacherApplicationStatus(supabase))
+      setApplyNotice(t('courses.teacherApply.submitted'))
+    } catch (error) {
+      setApplyError(operatorErrorMessage(t, error))
+      // Terms may have rotated (or an application already exists): refresh
+      // the status so the card shows the current version/state.
+      try {
+        setTeacherApplication(await getTeacherApplicationStatus(createClient()))
+      } catch {
+        // Keep the previous status; the apply error above is the message.
+      }
+    } finally {
+      setApplying(false)
+    }
+  }
+
   const submittedCourse = submittedCourseId
     ? courses.find((course) => course.courseId === submittedCourseId)
     : undefined
@@ -110,6 +168,39 @@ export default function MyCoursesPage() {
           </p>
         )}
 
+        {loading ? (
+          <Card className="p-8 text-center text-sm text-muted dark:text-muted">
+            <p role="status">{t('common.loading')}</p>
+          </Card>
+        ) : teacherStatusError ? (
+          <Card className="space-y-3 p-8 text-center">
+            <p role="alert" className="text-sm text-danger-text">{teacherStatusError}</p>
+            <Button type="button" variant="secondary" className="min-h-11" onClick={() => void load()}>
+              {t('common.retry')}
+            </Button>
+          </Card>
+        ) : deriveCreateEligibility(ageStatus, teacherApplication?.status ?? null) === 'age_unverified' ||
+            deriveCreateEligibility(ageStatus, teacherApplication?.status ?? null) === 'under_18' ? (
+          <Card className="space-y-2 p-6 sm:p-8">
+            <h2 className="text-lg font-semibold text-text">{t('courses.eligibility.title')}</h2>
+            <p className="text-sm text-muted dark:text-muted">
+              {deriveCreateEligibility(ageStatus, teacherApplication?.status ?? null) === 'under_18'
+                ? t('courses.eligibility.under18')
+                : t('courses.eligibility.ageUnverified')}
+            </p>
+          </Card>
+        ) : teacherApplication && teacherApplication.status !== 'approved' ? (
+          <TeacherApplicationCard
+            key={`${teacherApplication.status}-${teacherApplication.currentTermsVersion ?? ''}`}
+            application={teacherApplication}
+            language={language}
+            applying={applying}
+            error={applyError}
+            notice={applyNotice}
+            onApply={() => void handleApply()}
+            t={t}
+          />
+        ) : (
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
           <Card className="min-w-0 space-y-4 p-5 sm:p-6">
           <div className="space-y-1">
@@ -137,6 +228,7 @@ export default function MyCoursesPage() {
             />
           </aside>
         </div>
+        )}
 
         <section aria-labelledby="my-courses-heading" className="space-y-3">
           <h2 id="my-courses-heading" className="text-lg font-semibold text-text">{t('courses.myCourses')}</h2>
@@ -155,7 +247,11 @@ export default function MyCoursesPage() {
             <Card className="space-y-2 p-8 text-center">
               <BookOpen size={24} strokeWidth={2} aria-hidden="true" className="mx-auto text-primary-text" />
               <p className="font-semibold text-text">{t('courses.emptyTitle')}</p>
-              <p className="text-sm text-muted dark:text-muted">{t('courses.emptyDescription')}</p>
+              <p className="text-sm text-muted dark:text-muted">
+                {teacherApplication && teacherApplication.status !== 'approved'
+                  ? t('courses.teacherApply.description')
+                  : t('courses.emptyDescription')}
+              </p>
             </Card>
           ) : (
             <ul className="grid gap-3">

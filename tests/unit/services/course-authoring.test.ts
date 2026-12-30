@@ -7,6 +7,7 @@ import {
   deriveCourseSetupSteps,
   resolveActiveCourseSetupStep,
   createCourse,
+  deriveCreateEligibility,
   createLesson,
   deleteLesson,
   egpToPiasters,
@@ -22,6 +23,7 @@ import {
   validateCourseMarkdown,
   type CourseInput,
 } from '../../../src/lib/services/course-authoring-service'
+import { emptyCourseForm, formStateToCourseInput } from '../../../src/components/courses/course-authoring-ui'
 import { decideFirstCoursePublication, decideHardDelete, decideCourseAccess, decideGroupLink, decideOwnerPurchase, decideCourseTransition } from '../../../src/lib/courses/policy/course-authoring'
 
 type RpcResult = { data: unknown; error: { message: string } | null }
@@ -255,7 +257,7 @@ describe('course markdown validation', () => {
     expect(validateCourseMarkdown('[click](https://example.com)')).toBe('markdown_links_not_allowed')
     expect(validateCourseMarkdown('[click][ref]\n\n[ref]: https://example.com')).toBe('markdown_links_not_allowed')
     expect(validateCourseMarkdown('<https://example.com>')).toBe('markdown_links_not_allowed')
-    expect(validateCourseMarkdown('visit https://example.com now')).toBe('markdown_links_not_allowed')
+    expect(validateCourseMarkdown('visit http://localhost:3000 now')).toBeNull()
     expect(validateCourseMarkdown('[x](javascript:alert(1))')).toBe('markdown_links_not_allowed')
   })
 
@@ -279,6 +281,29 @@ describe('course markdown validation', () => {
       updateCourse(client, 'course-a', { ...input, description: '![x](y.png)' }),
     ).rejects.toMatchObject({ code: 'markdown_images_not_allowed' })
     expect(calls).toEqual([])
+  })
+
+  it('rejects invalid markdown in lesson create/update before any RPC call', async () => {
+    const { client, calls } = fakeClient()
+    await expect(createLesson(client, 'course-a', 'L', '[x](https://example.com)')).rejects.toMatchObject({ code: 'markdown_links_not_allowed' })
+    await expect(updateLesson(client, 'lesson-a', 'L', '<b>x</b>')).rejects.toMatchObject({ code: 'markdown_html_not_allowed' })
+    expect(calls).toEqual([])
+  })
+
+  it('empty price with free unchecked is an error, never a free course', () => {
+    expect(() => formStateToCourseInput({ ...emptyCourseForm, title: 'T', priceEgp: '', isFree: false })).toThrowError(expect.objectContaining({ code: 'price_required' }))
+    expect(formStateToCourseInput({ ...emptyCourseForm, title: 'T', priceEgp: '', isFree: true }).pricePiasters).toBe(0)
+    expect(formStateToCourseInput({ ...emptyCourseForm, title: 'T', priceEgp: '250', isFree: false }).pricePiasters).toBe(25000)
+  })
+})
+
+describe('create eligibility (review dfa7daa)', () => {
+  it('only approved adults with demographics see the create form', () => {
+    expect(deriveCreateEligibility({ demographicsRegistered: true, isAdult: true }, 'approved')).toBe('eligible')
+    expect(deriveCreateEligibility({ demographicsRegistered: false, isAdult: false }, 'approved')).toBe('age_unverified')
+    expect(deriveCreateEligibility({ demographicsRegistered: true, isAdult: false }, 'approved')).toBe('under_18')
+    expect(deriveCreateEligibility({ demographicsRegistered: true, isAdult: true }, 'pending')).toBe('not_approved')
+    expect(deriveCreateEligibility(null, 'approved')).toBe('age_unverified')
   })
 })
 

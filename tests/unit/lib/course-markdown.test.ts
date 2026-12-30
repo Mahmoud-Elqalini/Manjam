@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { renderCourseMarkdown } from '../../../src/lib/courses/policy/course-markdown'
+import { renderCourseMarkdown, validateCourseMarkdown } from '../../../src/lib/courses/policy/course-markdown'
 
 describe('course Markdown policy (T003)', () => {
   it('renders allowed formatting and rejects links and images', () => {
@@ -13,5 +13,23 @@ describe('course Markdown policy (T003)', () => {
   })
   it('does not execute raw HTML or script payloads', () => {
     expect(renderCourseMarkdown('<script>alert(1)</script><img src=x onerror=alert(2)>', 'description')).not.toMatch(/<script\b|<img\b|onerror=/i)
+  })
+
+  it('accepts legitimate programming text (review dfa7daa)', () => {
+    for (const text of [
+      'arr[i][j] = matrix[row][col]',
+      'Use `List<int>` and `handlers[name](event)` here',
+      'handlers[name](event) fires on click',
+      'Run it at http://localhost:3000 locally',
+      'The "<div>" element wraps content',
+      '```ts\nconst el = "<div>" // [x](https://example.com)\n```',
+      'Inline `![alt](https://example.com/x.png)` is code',
+    ]) expect(validateCourseMarkdown(text), text).toBeNull()
+  })
+  it('still rejects real links, images and raw HTML outside code', () => {
+    expect(validateCourseMarkdown('[click](https://example.com)')).toBe('markdown_links_not_allowed')
+    expect(validateCourseMarkdown('![alt](https://example.com/x.png)')).toBe('markdown_images_not_allowed')
+    expect(validateCourseMarkdown('<b>bold</b>')).toBe('markdown_html_not_allowed')
+    expect(validateCourseMarkdown('`<b>x</b>` then <b>bold</b>')).toBe('markdown_html_not_allowed')
   })
 })

@@ -198,6 +198,9 @@ export default function CourseDetailPage() {
   }, [])
 
   const locked = course?.status === 'in_review' || course?.status === 'taken_down'
+  // DB restricts lesson writes to draft/unpublished; published courses
+  // must be unpublished before lessons change (review of dfa7daa).
+  const lessonsLocked = locked || course?.status === 'published'
 
   async function run(key: string, work: () => Promise<void>) {
     setBusy(key)
@@ -253,7 +256,7 @@ export default function CourseDetailPage() {
 
   async function handleAddLesson(event: FormEvent) {
     event.preventDefault()
-    if (!course || locked) return
+    if (!course || lessonsLocked) return
     await run('add-lesson', async () => {
       const lesson = await createLesson(
         createClient(),
@@ -297,7 +300,7 @@ export default function CourseDetailPage() {
   }
 
   async function handleMoveLesson(index: number, direction: -1 | 1) {
-    if (!course || locked) return
+    if (!course || lessonsLocked) return
     const target = index + direction
     if (target < 0 || target >= lessons.length) return
     const previous = lessons
@@ -465,6 +468,11 @@ export default function CourseDetailPage() {
           t={t}
         >
           <p className="text-sm text-muted dark:text-muted">{t('courses.lessons.subtitle')}</p>
+          {course.status === 'published' && (
+            <p role="status" className="rounded-md border border-warning-border bg-warning-soft px-3 py-2 text-sm text-warning-text">
+              {t('courses.lessons.publishedLocked')}
+            </p>
+          )}
 
           {lessons.length === 0 ? (
             <Card className="p-6 text-center text-sm text-muted dark:text-muted">{t('courses.lessons.empty')}</Card>
@@ -482,7 +490,7 @@ export default function CourseDetailPage() {
                           onChange={(event) => setEditLessonTitle(event.target.value)}
                           maxLength={200}
                           required
-                          disabled={locked}
+                          disabled={lessonsLocked}
                         />
                         <div className="space-y-2">
                           <label htmlFor={`lesson-description-${lesson.lessonId}`} className="text-sm font-medium leading-none text-text">
@@ -495,11 +503,11 @@ export default function CourseDetailPage() {
                             onChange={(event) => setEditLessonDescription(event.target.value)}
                             maxLength={10000}
                             rows={3}
-                            disabled={locked}
+                            disabled={lessonsLocked}
                           />
                         </div>
                         <div className="flex flex-wrap gap-2">
-                          <Button type="submit" loading={busy === `edit-lesson-${lesson.lessonId}`} disabled={locked} className="min-h-11">
+                          <Button type="submit" loading={busy === `edit-lesson-${lesson.lessonId}`} disabled={lessonsLocked} className="min-h-11">
                             {t('courses.lessons.save')}
                           </Button>
                           <Button type="button" variant="secondary" className="min-h-11" onClick={() => setEditingLessonId(null)}>
@@ -523,7 +531,7 @@ export default function CourseDetailPage() {
                             type="button"
                             className={ICON_BUTTON_CLASS}
                             aria-label={t('courses.lessons.moveUp').replace('{title}', lesson.title)}
-                            disabled={locked || index === 0 || busy === 'reorder-lessons'}
+                            disabled={lessonsLocked || index === 0 || busy === 'reorder-lessons'}
                             onClick={() => void handleMoveLesson(index, -1)}
                           >
                             <ArrowUp size={16} strokeWidth={2} aria-hidden="true" />
@@ -532,12 +540,12 @@ export default function CourseDetailPage() {
                             type="button"
                             className={ICON_BUTTON_CLASS}
                             aria-label={t('courses.lessons.moveDown').replace('{title}', lesson.title)}
-                            disabled={locked || index === lessons.length - 1 || busy === 'reorder-lessons'}
+                            disabled={lessonsLocked || index === lessons.length - 1 || busy === 'reorder-lessons'}
                             onClick={() => void handleMoveLesson(index, 1)}
                           >
                             <ArrowDown size={16} strokeWidth={2} aria-hidden="true" />
                           </button>
-                          <Button type="button" variant="secondary" className="min-h-11" disabled={locked} onClick={() => startEditLesson(lesson)}>
+                          <Button type="button" variant="secondary" className="min-h-11" disabled={lessonsLocked} onClick={() => startEditLesson(lesson)}>
                             {t('common.edit')}
                           </Button>
                           <Button
@@ -545,7 +553,7 @@ export default function CourseDetailPage() {
                             variant="danger"
                             className="min-h-11"
                             loading={busy === `delete-lesson-${lesson.lessonId}`}
-                            disabled={locked}
+                            disabled={lessonsLocked}
                             onClick={() => void handleDeleteLesson(lesson)}
                           >
                             <Trash2 size={16} strokeWidth={2} aria-hidden="true" className="me-1.5" />
@@ -571,7 +579,7 @@ export default function CourseDetailPage() {
                 placeholder={t('courses.lessons.lessonTitlePlaceholder')}
                 maxLength={200}
                 required
-                disabled={locked}
+                disabled={lessonsLocked}
               />
               <div className="space-y-2">
                 <label htmlFor="new-lesson-description" className="text-sm font-medium leading-none text-text">
@@ -585,10 +593,10 @@ export default function CourseDetailPage() {
                   placeholder={t('courses.lessons.lessonDescriptionPlaceholder')}
                   maxLength={10000}
                   rows={3}
-                  disabled={locked}
+                  disabled={lessonsLocked}
                 />
               </div>
-              <Button type="submit" loading={busy === 'add-lesson'} disabled={locked} className="min-h-11">
+              <Button type="submit" loading={busy === 'add-lesson'} disabled={lessonsLocked} className="min-h-11">
                 <Plus size={16} strokeWidth={2} aria-hidden="true" className="me-1.5" />
                 {t('courses.lessons.add')}
               </Button>

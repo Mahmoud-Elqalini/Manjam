@@ -3,6 +3,7 @@
 import { Check, CheckCircle2, Clock, EyeOff, PencilLine, ShieldAlert, type LucideIcon } from 'lucide-react'
 import { FormField } from '@/components/ui/form-field'
 import {
+  CourseAuthoringError,
   egpToPiasters,
   piastersToEgp,
   type AuthoredCourse,
@@ -50,6 +51,7 @@ const KNOWN_ERROR_CODES = new Set([
   'course_not_editable',
   'course_not_found',
   'lesson_not_found',
+  'price_required',
 ])
 
 /** Map a course-authoring service error code to a localized message. */
@@ -109,12 +111,17 @@ export function courseToFormState(course: AuthoredCourse): CourseFormState {
 }
 
 export function formStateToCourseInput(form: CourseFormState): CourseInput {
+  // Empty/invalid price with "free" unchecked is an error, never a
+  // silently-free course (review of dfa7daa).
+  if (!form.isFree && (form.priceEgp.trim() === '' || !Number.isFinite(Number(form.priceEgp)) || Number(form.priceEgp) <= 0)) {
+    throw new CourseAuthoringError('price_required')
+  }
   const price = Number(form.priceEgp)
   const months = Number.parseInt(form.accessMonths, 10)
   return {
     title: form.title.trim(),
     description: form.description.trim(),
-    pricePiasters: form.isFree || !Number.isFinite(price) || price <= 0 ? 0 : egpToPiasters(price),
+    pricePiasters: form.isFree ? 0 : egpToPiasters(price),
     accessDurationMonths: form.unlimitedAccess ? null : Number.isFinite(months) && months > 0 ? months : null,
     unlimitedAccess: form.unlimitedAccess,
   }

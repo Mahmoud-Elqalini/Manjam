@@ -599,3 +599,25 @@ BEGIN
   PERFORM pg_temp.assert_envelope('FIX2.suspended_soft_delete_deny', v, false, 'teacher_suspended');
 END $$;
 RESET ROLE;
+
+-- Markdown policy enforced server-side (0033, review of dfa7daa).
+SET LOCAL ROLE authenticated;
+DO $$
+DECLARE v jsonb; v_course uuid;
+BEGIN
+  PERFORM pg_temp.act('09000000-0000-4000-8000-000000000901');
+  v := public.course_create('MD link', '[x](https://example.com)', 1000, 6, false, NULL);
+  PERFORM pg_temp.assert_envelope('MD.course_create_link_deny', v, false, 'markdown_links_not_allowed');
+  v := public.course_create('MD code', 'arr[i][j] and `List<int>` at http://localhost:3000', 1000, 6, false, NULL);
+  PERFORM pg_temp.assert_envelope('MD.course_create_programming_allow', v, true);
+  v_course := (v -> 'course' ->> 'course_id')::uuid;
+  v := public.course_update(v_course, 'MD code', '![x](https://example.com/a.png)', 1000, 6, false, NULL);
+  PERFORM pg_temp.assert_envelope('MD.course_update_image_deny', v, false, 'markdown_images_not_allowed');
+  v := public.lesson_create(v_course, 'L', '<b>bold</b>');
+  PERFORM pg_temp.assert_envelope('MD.lesson_create_html_deny', v, false, 'markdown_html_not_allowed');
+  v := public.lesson_create(v_course, 'L', 'handlers[name](event) and "<div>"');
+  PERFORM pg_temp.assert_envelope('MD.lesson_create_programming_allow', v, true);
+  v := public.lesson_update((v -> 'lesson' ->> 'lesson_id')::uuid, 'L', '[x](https://example.com)');
+  PERFORM pg_temp.assert_envelope('MD.lesson_update_link_deny', v, false, 'markdown_links_not_allowed');
+END $$;
+RESET ROLE;
