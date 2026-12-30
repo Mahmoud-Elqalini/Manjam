@@ -1,5 +1,6 @@
 import { CourseMaterialError, createMaterialDelete, createMaterialDownload } from '@/lib/services/course-material-storage-service'
 import { getCourseMaterialSession } from '@/lib/services/course-material-route-auth.server'
+import { createServiceRoleClient } from '@/lib/supabase/service-role.server'
 
 function errorResponse(error: unknown, fallback: string) {
   const known = error instanceof CourseMaterialError
@@ -23,6 +24,6 @@ export async function DELETE(_request: Request, context: { params: Promise<{ ass
   if (!session) return Response.json({ error: 'unauthenticated' }, { status: 401, headers: { 'cache-control': 'no-store' } })
   try {
     const { assetId } = await context.params
-    return Response.json(await createMaterialDelete(session.client, session.sessionUserId, assetId), { headers: { 'cache-control': 'no-store' } })
+    return Response.json(await createMaterialDelete(session.client, session.sessionUserId, assetId, createServiceRoleClient()), { headers: { 'cache-control': 'no-store' } })
   } catch (error) { return errorResponse(error, 'material_delete_failed') }
 }

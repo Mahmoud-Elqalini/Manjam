@@ -657,3 +657,44 @@ BEGIN
     'guardian may pay for child after setup');
 END $$;
 RESET ROLE;
+-- Revoke -> re-link must NOT revive the old guardian consent; a fresh grant
+-- after re-activation is required.
+SET LOCAL ROLE authenticated;
+DO $$
+DECLARE v jsonb; v_code text; v_link uuid; v_terms text;
+BEGIN
+  PERFORM pg_temp.act('0a000000-0000-4000-8000-000000000901');
+  v := public.guardian_list_learners();
+  SELECT (e ->> 'link_id')::uuid INTO v_link
+  FROM jsonb_array_elements(v -> 'learners') e
+  WHERE e ->> 'learner_user_id' = '0a000000-0000-4000-8000-000000000903';
+  v := public.guardian_link_revoke(v_link);
+  PERFORM pg_temp.assert_envelope('FIX6.revoke_allow', v, true);
+  PERFORM pg_temp.act('0a000000-0000-4000-8000-000000000903');
+  v := public.learner_issue_guardian_link_code();
+  v_code := v ->> 'link_code';
+  v := public.registration_age_status();
+  v_terms := v ->> 'consent_terms_version';
+  PERFORM pg_temp.act('0a000000-0000-4000-8000-000000000901');
+  v := public.guardian_create_link('0a000000-0000-4000-8000-000000000903', 'parent', v_code);
+  PERFORM pg_temp.assert_envelope('FIX6.relink_create_allow', v, true);
+  v_link := (v ->> 'link_id')::uuid;
+  v := public.guardian_set_login_alias(v_link, 'child');
+  PERFORM pg_temp.assert_envelope('FIX6.relink_alias_set_allow', v, true);
+  v := public.guardian_activate_link(v_link);
+  PERFORM pg_temp.assert_envelope('FIX6.relink_activate_allow', v, true);
+  v := public.consent_status('0a000000-0000-4000-8000-000000000903');
+  PERFORM pg_temp.assert_true('FIX6.old_consent_not_revived',
+    NOT (v ->> 'consent_active')::boolean,
+    'consent granted before revoke stays inactive after re-link');
+  v := public.payment_eligibility('0a000000-0000-4000-8000-000000000903');
+  PERFORM pg_temp.assert_true('FIX6.payment_blocked_until_new_grant',
+    NOT (v ->> 'eligible')::boolean,
+    'payment blocked until a fresh grant after re-link');
+  v := public.consent_grant('0a000000-0000-4000-8000-000000000903', v_terms);
+  PERFORM pg_temp.assert_envelope('FIX6.new_grant_allow', v, true);
+  v := public.payment_eligibility('0a000000-0000-4000-8000-000000000903');
+  PERFORM pg_temp.assert_true('FIX6.payment_eligible_after_new_grant',
+    (v ->> 'eligible')::boolean, 'fresh grant after re-link restores eligibility');
+END $$;
+RESET ROLE;

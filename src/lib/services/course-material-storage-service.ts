@@ -82,8 +82,7 @@ export async function createMaterialUpload(client: SupabaseClient, _sessionUserI
   }
 }
 
-export async function completeMaterialUpload(client: SupabaseClient, _sessionUserId: string, assetId: string, r2?: R2Storage, serverClient?: SupabaseClient) {
-  if (!serverClient) throw new CourseMaterialError('material_finalize_failed')
+export async function completeMaterialUpload(client: SupabaseClient, _sessionUserId: string, assetId: string, serverClient: SupabaseClient, r2?: R2Storage) {
   const asset = await rpc(client, 'course_material_get_for_completion', { p_asset_id: assetId }, 'material_not_found')
   const key = String(asset.provider_object_key)
   const storage = r2 ?? createR2Storage()
@@ -160,8 +159,7 @@ export async function cleanupStaleMaterialUploads(client: SupabaseClient, r2?: R
   return { scanned: assets.length, deleted, pending }
 }
 
-export async function createMaterialDelete(client: SupabaseClient, _sessionUserId: string, assetId: string, r2?: R2Storage, serverClient?: SupabaseClient) {
-  if (!serverClient) throw new CourseMaterialError('material_delete_pending')
+export async function createMaterialDelete(client: SupabaseClient, _sessionUserId: string, assetId: string, serverClient: SupabaseClient, r2?: R2Storage) {
   const begun = await rpc(client, 'course_material_begin_delete', { p_asset_id: assetId }, 'material_delete_state_failed')
   if (begun.already_deleted === true) return { deleted: true }
 

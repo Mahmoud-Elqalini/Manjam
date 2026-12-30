@@ -275,18 +275,18 @@ describe('course material storage contract (T004/T007 rpc)', () => {
   it('deletes the object idempotently and records the asset state', async () => {
     const mock = fixture()
     const r2 = storage()
-    await expect(createMaterialDelete(mock.client, 'owner-a', 'asset-a', r2.storage, mock.serverClient)).resolves.toMatchObject({ deleted: true })
+    await expect(createMaterialDelete(mock.client, 'owner-a', 'asset-a', mock.serverClient, r2.storage)).resolves.toMatchObject({ deleted: true })
     expect(r2.calls.map((call) => call.operation)).toEqual(['deleteObject'])
     expect(mock.calls.map((call) => call.fn)).toEqual(['course_material_begin_delete'])
     expect(mock.rows.course_assets[0]?.state).toBe('deleted')
-    await expect(createMaterialDelete(mock.client, 'owner-a', 'asset-a', r2.storage, mock.serverClient)).resolves.toMatchObject({ deleted: true })
+    await expect(createMaterialDelete(mock.client, 'owner-a', 'asset-a', mock.serverClient, r2.storage)).resolves.toMatchObject({ deleted: true })
   })
 
   it('marks a material ready only after R2 confirms matching type and size', async () => {
     const mock = fixture()
     const r2 = storage()
     const uploaded = await createMaterialUpload(mock.client, 'owner-a', 'course-a', { fileName: 'notes.pdf', contentType: 'application/pdf', sizeBytes: 100, downloadAllowed: true }, r2.storage)
-    await expect(completeMaterialUpload(mock.client, 'owner-a', uploaded.assetId, r2.storage, mock.serverClient)).resolves.toMatchObject({ state: 'ready' })
+    await expect(completeMaterialUpload(mock.client, 'owner-a', uploaded.assetId, mock.serverClient, r2.storage)).resolves.toMatchObject({ state: 'ready' })
     expect(r2.calls.map((call) => call.operation)).toEqual(['presignPut', 'headObject'])
     expect(mock.rows.course_assets.find((row) => row.id === uploaded.assetId)?.state).toBe('ready')
   })
@@ -296,7 +296,7 @@ describe('course material storage contract (T004/T007 rpc)', () => {
     const r2 = storage()
     const uploaded = await createMaterialUpload(mock.client, 'owner-a', 'course-a', { fileName: 'notes.pdf', contentType: 'application/pdf', sizeBytes: 100, downloadAllowed: true }, r2.storage)
     const missingObjectStorage: R2Storage = { ...r2.storage, async headObject(input) { r2.calls.push({ operation: 'headObject', input }); return null } }
-    await expect(completeMaterialUpload(mock.client, 'owner-a', uploaded.assetId, missingObjectStorage, mock.serverClient)).rejects.toMatchObject({ code: 'uploaded_object_not_found' })
+    await expect(completeMaterialUpload(mock.client, 'owner-a', uploaded.assetId, mock.serverClient, missingObjectStorage)).rejects.toMatchObject({ code: 'uploaded_object_not_found' })
     expect(mock.rows.course_assets.find((row) => row.id === uploaded.assetId)?.state).toBe('uploading')
   })
 
@@ -305,7 +305,7 @@ describe('course material storage contract (T004/T007 rpc)', () => {
     const r2 = storage()
     const uploaded = await createMaterialUpload(mock.client, 'owner-a', 'course-a', { fileName: 'notes.pdf', contentType: 'application/pdf', sizeBytes: 100, downloadAllowed: true }, r2.storage)
     const oversizedStorage: R2Storage = { ...r2.storage, async headObject(input) { r2.calls.push({ operation: 'headObject', input }); return { contentType: 'application/pdf', contentLength: 50 * 1024 * 1024 + 1 } } }
-    await expect(completeMaterialUpload(mock.client, 'owner-a', uploaded.assetId, oversizedStorage, mock.serverClient)).rejects.toMatchObject({ code: 'material_too_large' })
+    await expect(completeMaterialUpload(mock.client, 'owner-a', uploaded.assetId, mock.serverClient, oversizedStorage)).rejects.toMatchObject({ code: 'material_too_large' })
     expect(r2.calls.map((call) => call.operation)).toEqual(['presignPut', 'headObject', 'deleteObject'])
     expect(mock.rows.course_assets.find((row) => row.id === uploaded.assetId)?.state).toBe('deleted')
   })
@@ -314,9 +314,9 @@ describe('course material storage contract (T004/T007 rpc)', () => {
     const mock = fixture()
     const r2 = storage()
     const failingStorage: R2Storage = { ...r2.storage, async deleteObject(input) { r2.calls.push({ operation: 'deleteObject', input }); throw new Error('provider unavailable') } }
-    await expect(createMaterialDelete(mock.client, 'owner-a', 'asset-a', failingStorage, mock.serverClient)).rejects.toMatchObject({ code: 'material_delete_pending' })
+    await expect(createMaterialDelete(mock.client, 'owner-a', 'asset-a', mock.serverClient, failingStorage)).rejects.toMatchObject({ code: 'material_delete_pending' })
     expect(mock.rows.course_assets.find((row) => row.id === 'asset-a')?.state).toBe('delete_pending')
-    await expect(createMaterialDelete(mock.client, 'owner-a', 'asset-a', r2.storage, mock.serverClient)).resolves.toMatchObject({ deleted: true })
+    await expect(createMaterialDelete(mock.client, 'owner-a', 'asset-a', mock.serverClient, r2.storage)).resolves.toMatchObject({ deleted: true })
     expect(mock.rows.course_assets.find((row) => row.id === 'asset-a')?.state).toBe('deleted')
   })
 
@@ -324,8 +324,8 @@ describe('course material storage contract (T004/T007 rpc)', () => {
     const mock = fixture()
     const r2 = storage()
     const results = await Promise.all([
-      createMaterialDelete(mock.client, 'owner-a', 'asset-a', r2.storage, mock.serverClient),
-      createMaterialDelete(mock.client, 'owner-a', 'asset-a', r2.storage, mock.serverClient),
+      createMaterialDelete(mock.client, 'owner-a', 'asset-a', mock.serverClient, r2.storage),
+      createMaterialDelete(mock.client, 'owner-a', 'asset-a', mock.serverClient, r2.storage),
     ])
     expect(results).toEqual([{ deleted: true }, { deleted: true }])
     expect(mock.rows.course_assets.find((row) => row.id === 'asset-a')?.state).toBe('deleted')
@@ -351,14 +351,13 @@ describe('course material storage contract (T004/T007 rpc)', () => {
     expect(mock.rows.course_assets.find((row) => row.id === 'stale-b')?.state).toBe('deleted')
   })
 
-  it('fails closed without a server client and never finalizes via the user client', async () => {
+  it('never finalizes or deletes via the user client (serverClient is a required parameter)', async () => {
     const mock = fixture()
     const r2 = storage()
     const uploaded = await createMaterialUpload(mock.client, 'owner-a', 'course-a', { fileName: 'notes.pdf', contentType: 'application/pdf', sizeBytes: 100, downloadAllowed: true }, r2.storage)
-    await expect(completeMaterialUpload(mock.client, 'owner-a', uploaded.assetId, r2.storage)).rejects.toMatchObject({ code: 'material_finalize_failed' })
-    await expect(completeMaterialUpload(mock.client, 'owner-a', uploaded.assetId, r2.storage, mock.client)).rejects.toMatchObject({ code: 'server_only_operation' })
+        await expect(completeMaterialUpload(mock.client, 'owner-a', uploaded.assetId, mock.client, r2.storage)).rejects.toMatchObject({ code: 'server_only_operation' })
     expect(mock.rows.course_assets.find((row) => row.id === uploaded.assetId)?.state).toBe('uploading')
-    await expect(createMaterialDelete(mock.client, 'owner-a', 'asset-a', r2.storage)).rejects.toMatchObject({ code: 'material_delete_pending' })
-    expect(mock.rows.course_assets.find((row) => row.id === 'asset-a')?.state).toBe('ready')
+    await expect(createMaterialDelete(mock.client, 'owner-a', 'asset-a', mock.client, r2.storage)).rejects.toMatchObject({ code: 'server_only_operation' })
+    expect(mock.rows.course_assets.find((row) => row.id === 'asset-a')?.state).toBe('delete_pending')
   })
 })

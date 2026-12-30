@@ -17,12 +17,22 @@ vi.mock('@/lib/services/course-material-route-auth.server', () => ({
   getCourseMaterialSession: vi.fn(),
 }))
 
+vi.mock('@/lib/supabase/service-role.server', () => ({
+  createServiceRoleClient: vi.fn(),
+}))
+
 import { POST as createUpload } from '@/app/api/courses/[courseId]/materials/route'
-import { CourseMaterialError, createMaterialUpload } from '@/lib/services/course-material-storage-service'
+import { CourseMaterialError, completeMaterialUpload, createMaterialDelete, createMaterialUpload } from '@/lib/services/course-material-storage-service'
+import { POST as completeUpload } from '@/app/api/course-materials/[assetId]/complete/route'
+import { DELETE as deleteMaterial } from '@/app/api/course-materials/[assetId]/route'
+import { createServiceRoleClient } from '@/lib/supabase/service-role.server'
 import { getCourseMaterialSession } from '@/lib/services/course-material-route-auth.server'
 
 const mockedCreateUpload = vi.mocked(createMaterialUpload)
 const mockedGetSession = vi.mocked(getCourseMaterialSession)
+const mockedCompleteUpload = vi.mocked(completeMaterialUpload)
+const mockedCreateDelete = vi.mocked(createMaterialDelete)
+const mockedCreateServiceRoleClient = vi.mocked(createServiceRoleClient)
 const context = { params: Promise.resolve({ courseId: 'course-a' }) }
 
 function request(body: unknown) {
@@ -60,5 +70,44 @@ describe('course material upload route input and errors', () => {
     const response = await createUpload(request({ fileName: 'notes.pdf', contentType: 'application/pdf', sizeBytes: 12, downloadAllowed: true }), context)
     expect(response.status).toBe(403)
     await expect(response.json()).resolves.toEqual({ error: code })
+  })
+})
+
+describe('course material complete/delete routes pass a server client', () => {
+  const assetContext = { params: Promise.resolve({ assetId: 'asset-a' }) }
+  const userClient = { marker: 'user-client' }
+  const serverClient = { marker: 'server-client' }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockedGetSession.mockResolvedValue({ client: userClient as never, sessionUserId: 'owner-a' })
+    mockedCreateServiceRoleClient.mockReturnValue(serverClient as never)
+  })
+
+  it('complete passes the service-role client after session verification', async () => {
+    mockedCompleteUpload.mockResolvedValue({ assetId: 'asset-a', state: 'ready' })
+    const response = await completeUpload(new Request('https://manjam.test/api/course-materials/asset-a/complete', { method: 'POST' }), assetContext)
+    expect(response.status).toBe(200)
+    expect(mockedCreateServiceRoleClient).toHaveBeenCalledTimes(1)
+    expect(mockedCompleteUpload).toHaveBeenCalledWith(userClient, 'owner-a', 'asset-a', serverClient)
+  })
+
+  it('delete passes the service-role client after session verification', async () => {
+    mockedCreateDelete.mockResolvedValue({ deleted: true })
+    const response = await deleteMaterial(new Request('https://manjam.test/api/course-materials/asset-a', { method: 'DELETE' }), assetContext)
+    expect(response.status).toBe(200)
+    expect(mockedCreateServiceRoleClient).toHaveBeenCalledTimes(1)
+    expect(mockedCreateDelete).toHaveBeenCalledWith(userClient, 'owner-a', 'asset-a', serverClient)
+  })
+
+  it('does not create a service-role client when unauthenticated', async () => {
+    mockedGetSession.mockResolvedValue(null)
+    const complete = await completeUpload(new Request('https://manjam.test/api/course-materials/asset-a/complete', { method: 'POST' }), assetContext)
+    const del = await deleteMaterial(new Request('https://manjam.test/api/course-materials/asset-a', { method: 'DELETE' }), assetContext)
+    expect(complete.status).toBe(401)
+    expect(del.status).toBe(401)
+    expect(mockedCreateServiceRoleClient).not.toHaveBeenCalled()
+    expect(mockedCompleteUpload).not.toHaveBeenCalled()
+    expect(mockedCreateDelete).not.toHaveBeenCalled()
   })
 })
