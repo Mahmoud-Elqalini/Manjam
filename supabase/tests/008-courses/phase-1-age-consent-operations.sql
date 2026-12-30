@@ -80,7 +80,8 @@ BEGIN
   FOREACH rpc IN ARRAY ARRAY[
     'public.registration_register_demographics(date)',
     'public.registration_age_status()',
-    'public.guardian_create_link(uuid,text)',
+    'public.guardian_create_link(uuid,text,text)',
+    'public.learner_issue_guardian_link_code()',
     'public.guardian_set_login_alias(uuid,text)',
     'public.guardian_activate_link(uuid)',
     'public.learner_accept_guardian_link(uuid)',
@@ -110,7 +111,7 @@ BEGIN
       SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
       WHERE n.nspname = 'public'
         AND p.proname IN ('registration_register_demographics','registration_age_status',
-          'guardian_create_link','guardian_set_login_alias','guardian_activate_link',
+          'guardian_create_link','learner_issue_guardian_link_code','guardian_set_login_alias','guardian_activate_link',
           'learner_accept_guardian_link','guardian_link_revoke','guardian_list_learners',
           'learner_guardian_status','consent_grant','consent_withdraw','consent_status',
           'payment_eligibility','guardian_watermark_identity')
@@ -234,28 +235,31 @@ END $$;
 
 -- Guardian links ----------------------------------------------------------------
 
-DO $$ DECLARE v jsonb; v_link uuid; BEGIN
+DO $$ DECLARE v jsonb; v_link uuid; v_code text; BEGIN
   PERFORM pg_temp.act('0a000000-0000-4000-8000-000000000105');
-  v := public.guardian_create_link('0a000000-0000-4000-8000-000000000102', 'parent');
+  v := public.guardian_create_link('0a000000-0000-4000-8000-000000000102', 'parent', 'code');
   PERFORM pg_temp.assert_envelope('T007.guardian.minor_guardian_deny', v, false, 'guardian_not_verified_adult');
 
   PERFORM pg_temp.act('0a000000-0000-4000-8000-000000000106');
-  v := public.guardian_create_link('0a000000-0000-4000-8000-000000000102', 'parent');
+  v := public.guardian_create_link('0a000000-0000-4000-8000-000000000102', 'parent', 'code');
   PERFORM pg_temp.assert_envelope('T007.guardian.unverified_guardian_deny', v, false, 'guardian_not_verified_adult');
 
   PERFORM pg_temp.act('0a000000-0000-4000-8000-000000000101');
-  v := public.guardian_create_link('0a000000-0000-4000-8000-000000000101', 'parent');
+  v := public.guardian_create_link('0a000000-0000-4000-8000-000000000101', 'parent', 'code');
   PERFORM pg_temp.assert_envelope('T007.guardian.self_link_deny', v, false, 'guardian_self_link_denied');
-  v := public.guardian_create_link('0a000000-0000-4000-8000-000000000104', 'parent');
-  PERFORM pg_temp.assert_envelope('T007.guardian.adult_learner_deny', v, false, 'guardian_link_not_required');
-  v := public.guardian_create_link('0a000000-0000-4000-8000-000000000106', 'parent');
-  PERFORM pg_temp.assert_envelope('T007.guardian.unverified_learner_deny', v, false, 'learner_age_unverified');
+  v := public.guardian_create_link('0a000000-0000-4000-8000-000000000104', 'parent', 'code');
+  PERFORM pg_temp.assert_envelope('T007.guardian.adult_learner_deny', v, false, 'guardian_link_code_invalid');
+  v := public.guardian_create_link('0a000000-0000-4000-8000-000000000106', 'parent', 'code');
+  PERFORM pg_temp.assert_envelope('T007.guardian.unverified_learner_deny', v, false, 'guardian_link_code_invalid');
 
-  v := public.guardian_create_link('0a000000-0000-4000-8000-000000000102', 'parent');
+  PERFORM pg_temp.act('0a000000-0000-4000-8000-000000000102');
+  v_code := public.learner_issue_guardian_link_code() ->> 'link_code';
+  PERFORM pg_temp.act('0a000000-0000-4000-8000-000000000101');
+  v := public.guardian_create_link('0a000000-0000-4000-8000-000000000102', 'parent', v_code);
   PERFORM pg_temp.assert_envelope('T007.guardian.child_link_create', v, true);
   v_link := (v ->> 'link_id')::uuid;
   INSERT INTO pg_temp.ids VALUES ('child_link', v_link);
-  v := public.guardian_create_link('0a000000-0000-4000-8000-000000000102', 'parent');
+  v := public.guardian_create_link('0a000000-0000-4000-8000-000000000102', 'parent', 'code');
   PERFORM pg_temp.assert_envelope('T007.guardian.duplicate_link_deny', v, false, 'guardian_link_exists');
 
   v := public.guardian_activate_link(v_link);
@@ -271,7 +275,10 @@ DO $$ DECLARE v jsonb; v_link uuid; BEGIN
     (v ->> 'ok')::boolean AND v ->> 'status' = 'active', 'verified alias activates link');
 
   -- Unverified alias cannot activate.
-  v := public.guardian_create_link('0a000000-0000-4000-8000-000000000107', 'parent');
+  PERFORM pg_temp.act('0a000000-0000-4000-8000-000000000107');
+  v_code := public.learner_issue_guardian_link_code() ->> 'link_code';
+  PERFORM pg_temp.act('0a000000-0000-4000-8000-000000000101');
+  v := public.guardian_create_link('0a000000-0000-4000-8000-000000000107', 'parent', v_code);
   v_link := (v ->> 'link_id')::uuid;
   INSERT INTO pg_temp.ids VALUES ('unverified_link', v_link);
   v := public.guardian_set_login_alias(v_link, 'child-two');
@@ -282,7 +289,10 @@ DO $$ DECLARE v jsonb; v_link uuid; BEGIN
   PERFORM pg_temp.assert_envelope('T007.guardian.alias_taken_deny', v, false, 'login_alias_taken');
 
   -- Teen link: learner accepts.
-  v := public.guardian_create_link('0a000000-0000-4000-8000-000000000103', 'parent');
+  PERFORM pg_temp.act('0a000000-0000-4000-8000-000000000103');
+  v_code := public.learner_issue_guardian_link_code() ->> 'link_code';
+  PERFORM pg_temp.act('0a000000-0000-4000-8000-000000000101');
+  v := public.guardian_create_link('0a000000-0000-4000-8000-000000000103', 'parent', v_code);
   v_link := (v ->> 'link_id')::uuid;
   INSERT INTO pg_temp.ids VALUES ('teen_link', v_link);
   PERFORM pg_temp.act('0a000000-0000-4000-8000-000000000102');
@@ -388,7 +398,7 @@ END $$;
 
 -- Revoke lifecycle ----------------------------------------------------------------
 
-DO $$ DECLARE v jsonb; v_link uuid; BEGIN
+DO $$ DECLARE v jsonb; v_link uuid; v_code text; BEGIN
   SELECT id INTO v_link FROM pg_temp.ids WHERE key = 'child_link';
   PERFORM pg_temp.act('0a000000-0000-4000-8000-000000000102');
   v := public.guardian_link_revoke(v_link);
@@ -402,7 +412,10 @@ DO $$ DECLARE v jsonb; v_link uuid; BEGIN
   PERFORM pg_temp.assert_envelope('T007.revoke.consent_after_revoke_deny', v, false, 'guardian_link_required');
   v := public.payment_eligibility('0a000000-0000-4000-8000-000000000102');
   PERFORM pg_temp.assert_envelope('T007.revoke.payment_after_revoke_deny', v, false, 'payer_not_authorized');
-  v := public.guardian_create_link('0a000000-0000-4000-8000-000000000102', 'parent');
+  PERFORM pg_temp.act('0a000000-0000-4000-8000-000000000102');
+  v_code := public.learner_issue_guardian_link_code() ->> 'link_code';
+  PERFORM pg_temp.act('0a000000-0000-4000-8000-000000000101');
+  v := public.guardian_create_link('0a000000-0000-4000-8000-000000000102', 'parent', v_code);
   PERFORM pg_temp.assert_true('T007.revoke.recreate_pending',
     (v ->> 'ok')::boolean AND v ->> 'status' = 'pending', 'revoked pair can re-link as pending');
 
@@ -476,5 +489,171 @@ BEGIN
   PERFORM pg_temp.act('0a000000-0000-4000-8000-000000000104');
   v := public.operator_set_configuration('learner_consent_terms_version', '"placeholder-v3"'::jsonb);
   PERFORM pg_temp.assert_envelope('T007.config.non_operator_consent_terms_deny', v, false, 'operator_required');
+END $$;
+RESET ROLE;
+
+-- Review fixes 0031: consent after revoke, oracles, link-code proof ----------
+RESET ROLE;
+INSERT INTO auth.users (id, email, email_confirmed_at) VALUES
+  ('0a000000-0000-4000-8000-000000000901', 'fix-guardian@example.test', now()),
+  ('0a000000-0000-4000-8000-000000000902', 'fix-teen@example.test', now()),
+  ('0a000000-0000-4000-8000-000000000903', 'fix-guardian+child@example.test', now()),
+  ('0a000000-0000-4000-8000-000000000904', 'fix-stranger@example.test', now()),
+  ('0a000000-0000-4000-8000-000000000905', 'fix-nodemo@example.test', now()),
+  ('0a000000-0000-4000-8000-000000000906', 'fix-adult@example.test', now())
+ON CONFLICT (id) DO NOTHING;
+INSERT INTO public.profiles (id) SELECT id FROM auth.users
+WHERE id::text LIKE '0a000000-%00000000090%' ON CONFLICT (id) DO NOTHING;
+INSERT INTO private.user_demographics (user_id, date_of_birth) VALUES
+  ('0a000000-0000-4000-8000-000000000901', '1990-01-01'),
+  ('0a000000-0000-4000-8000-000000000902', (CURRENT_DATE - interval '16 years')::date),
+  ('0a000000-0000-4000-8000-000000000903', (CURRENT_DATE - interval '10 years')::date),
+  ('0a000000-0000-4000-8000-000000000904', '1990-01-01'),
+  ('0a000000-0000-4000-8000-000000000906', '1990-01-01')
+ON CONFLICT (user_id) DO UPDATE SET date_of_birth = EXCLUDED.date_of_birth;
+INSERT INTO public.guardian_learner_links (guardian_user_id, learner_user_id, status, relationship_type, activated_at)
+VALUES ('0a000000-0000-4000-8000-000000000901', '0a000000-0000-4000-8000-000000000902', 'active', 'parent', now())
+ON CONFLICT (guardian_user_id, learner_user_id) DO UPDATE SET status = 'active', revoked_at = NULL;
+INSERT INTO public.guardian_learner_links (guardian_user_id, learner_user_id, status, relationship_type)
+VALUES ('0a000000-0000-4000-8000-000000000904', '0a000000-0000-4000-8000-000000000903', 'pending', 'parent')
+ON CONFLICT (guardian_user_id, learner_user_id) DO UPDATE SET status = 'pending', revoked_at = NULL;
+
+SET LOCAL ROLE authenticated;
+DO $$
+DECLARE v jsonb; v_terms text; v_link uuid;
+BEGIN
+  -- FIX5: guardian consent stops counting when the link is revoked.
+  PERFORM pg_temp.act('0a000000-0000-4000-8000-000000000902');
+  v := public.registration_age_status();
+  v_terms := v ->> 'consent_terms_version';
+  PERFORM pg_temp.act('0a000000-0000-4000-8000-000000000901');
+  v := public.consent_grant('0a000000-0000-4000-8000-000000000902', v_terms);
+  PERFORM pg_temp.assert_envelope('FIX5.guardian_grant_allow', v, true);
+  v := public.payment_eligibility('0a000000-0000-4000-8000-000000000902');
+  PERFORM pg_temp.assert_true('FIX5.eligible_before_revoke', (v ->> 'eligible')::boolean, 'eligible with active link+consent');
+  SELECT l.id INTO v_link FROM public.guardian_list_learners() AS t(x),
+    LATERAL (SELECT (e ->> 'link_id')::uuid AS id FROM jsonb_array_elements(t.x -> 'learners') e
+             WHERE e ->> 'learner_user_id' = '0a000000-0000-4000-8000-000000000902') l;
+  v := public.guardian_link_revoke(v_link);
+  PERFORM pg_temp.assert_envelope('FIX5.revoke_allow', v, true);
+  PERFORM pg_temp.act('0a000000-0000-4000-8000-000000000902');
+  v := public.consent_status('0a000000-0000-4000-8000-000000000902');
+  PERFORM pg_temp.assert_true('FIX5.consent_inactive_after_revoke',
+    (v ->> 'consent_active')::boolean = false, 'guardian consent inactive after revoke: ' || v::text);
+  v := public.payment_eligibility('0a000000-0000-4000-8000-000000000902');
+  PERFORM pg_temp.assert_true('FIX5.payment_blocked_after_revoke',
+    (v ->> 'eligible')::boolean = false, 'payment blocked after revoke');
+  -- FIX3 oracle: unrelated actor gets uniform denial, no band/consent leak.
+  PERFORM pg_temp.act('0a000000-0000-4000-8000-000000000904');
+  v := public.payment_eligibility('0a000000-0000-4000-8000-000000000905');
+  PERFORM pg_temp.assert_envelope('FIX3.payment_oracle_nodemo_uniform', v, false, 'payer_not_authorized');
+  v := public.payment_eligibility('0a000000-0000-4000-8000-000000000902');
+  PERFORM pg_temp.assert_true('FIX3.payment_oracle_no_leak',
+    v ->> 'error_code' = 'payer_not_authorized' AND NOT (v ? 'learner_age_band') AND NOT (v ? 'consent_active'),
+    'unrelated payer denial leaks nothing: ' || v::text);
+  v := public.guardian_list_learners();
+  PERFORM pg_temp.assert_true('FIX3.pending_link_list_no_band',
+    NOT EXISTS (SELECT 1 FROM jsonb_array_elements(v -> 'learners') e
+                WHERE e ->> 'status' = 'pending'
+                  AND (e ->> 'learner_age_band') IS NOT NULL),
+    'pending links expose no age band: ' || v::text);
+END $$;
+RESET ROLE;
+
+-- FIX3 link-code flow ---------------------------------------------------------
+SET LOCAL ROLE authenticated;
+DO $$
+DECLARE v jsonb; v_code text; i integer;
+BEGIN
+  -- Uniform denial: no code / wrong code / adult / nodemo / nonexistent.
+  PERFORM pg_temp.act('0a000000-0000-4000-8000-000000000904');
+  v := public.guardian_create_link('0a000000-0000-4000-8000-000000000902', 'parent', 'wrong-code');
+  PERFORM pg_temp.assert_true('FIX3.create_link_wrong_code_uniform',
+    v ->> 'error_code' = 'guardian_link_code_invalid' AND NOT (v ? 'learner_age_band'),
+    'wrong code uniform, no band: ' || v::text);
+  v := public.guardian_create_link('0a000000-0000-4000-8000-000000000906', 'parent', 'wrong-code');
+  PERFORM pg_temp.assert_envelope('FIX3.create_link_adult_uniform', v, false, 'guardian_link_code_invalid');
+  v := public.guardian_create_link('0a000000-0000-4000-8000-000000000905', 'parent', 'wrong-code');
+  PERFORM pg_temp.assert_envelope('FIX3.create_link_nodemo_uniform', v, false, 'guardian_link_code_invalid');
+  v := public.guardian_create_link('0a000000-0000-4000-8000-000000000999', 'parent', 'wrong-code');
+  PERFORM pg_temp.assert_envelope('FIX3.create_link_nonexistent_uniform', v, false, 'guardian_link_code_invalid');
+  -- Adult cannot issue a code.
+  PERFORM pg_temp.act('0a000000-0000-4000-8000-000000000906');
+  v := public.learner_issue_guardian_link_code();
+  PERFORM pg_temp.assert_envelope('FIX3.adult_issue_code_deny', v, false, 'guardian_link_not_required');
+  -- Rate limit: 5 wrong attempts lock the guardian/learner pair.
+  PERFORM pg_temp.act('0a000000-0000-4000-8000-000000000902');
+  v := public.learner_issue_guardian_link_code();
+  PERFORM pg_temp.assert_envelope('FIX3.teen_issue_code_allow', v, true);
+  v_code := v ->> 'link_code';
+  PERFORM pg_temp.assert_true('FIX3.code_shape', length(v_code) >= 16 AND (v ->> 'expires_at') IS NOT NULL,
+    'code issued with expiry');
+  PERFORM pg_temp.act('0a000000-0000-4000-8000-000000000904');
+  FOR i IN 1..5 LOOP
+    v := public.guardian_create_link('0a000000-0000-4000-8000-000000000902', 'parent', 'wrong-' || i);
+  END LOOP;
+  v := public.guardian_create_link('0a000000-0000-4000-8000-000000000902', 'parent', v_code);
+  PERFORM pg_temp.assert_envelope('FIX3.rate_limit_locks_pair', v, false, 'guardian_link_code_rate_limited');
+  -- A different guardian is not locked out by the stranger's attempts, but
+  -- the code was not consumed by failed attempts.
+  PERFORM pg_temp.act('0a000000-0000-4000-8000-000000000901');
+  v := public.guardian_create_link('0a000000-0000-4000-8000-000000000902', 'parent', v_code);
+  PERFORM pg_temp.assert_true('FIX3.teen_relink_with_code_allow',
+    (v ->> 'ok')::boolean AND NOT (v ? 'learner_age_band'), 'relink ok, no band: ' || v::text);
+  -- Single use: same code again (another guardian) is invalid.
+  PERFORM pg_temp.act('0a000000-0000-4000-8000-000000000906');
+  v := public.guardian_create_link('0a000000-0000-4000-8000-000000000902', 'parent', v_code);
+  PERFORM pg_temp.assert_envelope('FIX3.code_reuse_deny', v, false, 'guardian_link_code_invalid');
+END $$;
+RESET ROLE;
+-- Expired code denied.
+SET LOCAL ROLE authenticated;
+DO $$
+DECLARE v jsonb;
+BEGIN
+  PERFORM pg_temp.act('0a000000-0000-4000-8000-000000000902');
+  v := public.learner_issue_guardian_link_code();
+  PERFORM pg_temp.assert_envelope('FIX3.reissue_code_allow', v, true);
+  PERFORM set_config('test_008.link_code', v ->> 'link_code', false);
+END $$;
+RESET ROLE;
+UPDATE private.guardian_link_codes SET expires_at = now() - interval '1 minute'
+WHERE learner_user_id = '0a000000-0000-4000-8000-000000000902';
+SET LOCAL ROLE authenticated;
+DO $$
+DECLARE v jsonb;
+BEGIN
+  PERFORM pg_temp.act('0a000000-0000-4000-8000-000000000906');
+  v := public.guardian_create_link('0a000000-0000-4000-8000-000000000902', 'parent',
+    current_setting('test_008.link_code'));
+  PERFORM pg_temp.assert_envelope('FIX3.expired_code_deny', v, false, 'guardian_link_code_invalid');
+END $$;
+RESET ROLE;
+-- Under-15 guardian-setup happy path: child account exists (alias email),
+-- code issued from the child session, guardian creates link, sets alias,
+-- activates, grants consent, payment eligible.
+SET LOCAL ROLE authenticated;
+DO $$
+DECLARE v jsonb; v_code text; v_link uuid; v_terms text;
+BEGIN
+  PERFORM pg_temp.act('0a000000-0000-4000-8000-000000000903');
+  v := public.learner_issue_guardian_link_code();
+  PERFORM pg_temp.assert_envelope('FIX3.child_issue_code_allow', v, true);
+  v_code := v ->> 'link_code';
+  v := public.registration_age_status();
+  v_terms := v ->> 'consent_terms_version';
+  PERFORM pg_temp.act('0a000000-0000-4000-8000-000000000901');
+  v := public.guardian_create_link('0a000000-0000-4000-8000-000000000903', 'parent', v_code);
+  PERFORM pg_temp.assert_envelope('FIX3.child_link_create_allow', v, true);
+  v_link := (v ->> 'link_id')::uuid;
+  v := public.guardian_set_login_alias(v_link, 'child');
+  PERFORM pg_temp.assert_envelope('FIX3.child_alias_set_allow', v, true);
+  v := public.guardian_activate_link(v_link);
+  PERFORM pg_temp.assert_envelope('FIX3.child_link_activate_allow', v, true);
+  v := public.consent_grant('0a000000-0000-4000-8000-000000000903', v_terms);
+  PERFORM pg_temp.assert_envelope('FIX3.child_consent_grant_allow', v, true);
+  v := public.payment_eligibility('0a000000-0000-4000-8000-000000000903');
+  PERFORM pg_temp.assert_true('FIX3.child_payment_eligible', (v ->> 'eligible')::boolean,
+    'guardian may pay for child after setup');
 END $$;
 RESET ROLE;

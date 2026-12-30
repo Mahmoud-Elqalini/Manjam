@@ -521,3 +521,81 @@ DO $$ DECLARE n integer; BEGIN
     NOT EXISTS (SELECT 1 FROM public.audit_log WHERE metadata::text ILIKE '%date_of_birth%'),
     'audit metadata carries no date of birth');
 END $$;
+
+-- Review fixes 0031: reinstate/republish safety + suspended authoring writes --
+RESET ROLE;
+INSERT INTO auth.users (id, email) VALUES
+  ('09000000-0000-4000-8000-000000000901', 'fix-teacher@example.test'),
+  ('09000000-0000-4000-8000-000000000902', 'fix-operator@example.test'),
+  ('09000000-0000-4000-8000-000000000903', 'fix-suspended@example.test')
+ON CONFLICT (id) DO NOTHING;
+INSERT INTO public.profiles (id) SELECT id FROM auth.users
+WHERE id::text LIKE '09000000-%00000000090%' ON CONFLICT (id) DO NOTHING;
+INSERT INTO private.user_demographics (user_id, date_of_birth) VALUES
+  ('09000000-0000-4000-8000-000000000901', '1990-01-01'),
+  ('09000000-0000-4000-8000-000000000902', '1990-01-01'),
+  ('09000000-0000-4000-8000-000000000903', '1990-01-01')
+ON CONFLICT (user_id) DO UPDATE SET date_of_birth = EXCLUDED.date_of_birth;
+INSERT INTO public.teacher_terms_acceptances (teacher_user_id, terms_version) VALUES
+  ('09000000-0000-4000-8000-000000000901', 'placeholder-v1'),
+  ('09000000-0000-4000-8000-000000000903', 'placeholder-v1')
+ON CONFLICT DO NOTHING;
+INSERT INTO public.teacher_approvals (teacher_user_id, status, reviewed_by, reviewed_at, decision_reason) VALUES
+  ('09000000-0000-4000-8000-000000000901', 'approved', '09000000-0000-4000-8000-000000000902', now(), NULL),
+  ('09000000-0000-4000-8000-000000000903', 'suspended', '09000000-0000-4000-8000-000000000902', now(), 'policy')
+ON CONFLICT (teacher_user_id) DO UPDATE SET status = EXCLUDED.status;
+INSERT INTO public.operator_capabilities (user_id, granted_by)
+VALUES ('09000000-0000-4000-8000-000000000902', NULL) ON CONFLICT (user_id) DO NOTHING;
+INSERT INTO public.courses (id, owner_id, title, price_piasters, access_duration_months, status) VALUES
+  ('09000000-0000-4000-8000-000000000911', '09000000-0000-4000-8000-000000000901', 'Never reviewed draft', 1000, 6, 'draft'),
+  ('09000000-0000-4000-8000-000000000912', '09000000-0000-4000-8000-000000000901', 'Unpublished never reviewed', 1000, 6, 'unpublished'),
+  ('09000000-0000-4000-8000-000000000913', '09000000-0000-4000-8000-000000000901', 'Reviewed no lessons', 1000, 6, 'unpublished'),
+  ('09000000-0000-4000-8000-000000000914', '09000000-0000-4000-8000-000000000903', 'Suspended published', 1000, 6, 'published'),
+  ('09000000-0000-4000-8000-000000000915', '09000000-0000-4000-8000-000000000903', 'Suspended unpublished', 1000, 6, 'unpublished'),
+  ('09000000-0000-4000-8000-000000000916', '09000000-0000-4000-8000-000000000903', 'Suspended draft', 1000, 6, 'draft')
+ON CONFLICT (id) DO NOTHING;
+UPDATE public.courses SET first_course_reviewed_at = now(), published_at = now()
+WHERE id = '09000000-0000-4000-8000-000000000913';
+UPDATE public.courses SET published_at = now()
+WHERE id = '09000000-0000-4000-8000-000000000914';
+INSERT INTO public.lessons (id, course_id, title, position) VALUES
+  ('09000000-0000-4000-8000-000000000921', '09000000-0000-4000-8000-000000000914', 'L1', 0),
+  ('09000000-0000-4000-8000-000000000922', '09000000-0000-4000-8000-000000000915', 'L1', 0)
+ON CONFLICT (id) DO NOTHING;
+
+SET LOCAL ROLE authenticated;
+DO $$
+DECLARE v jsonb;
+BEGIN
+  PERFORM pg_temp.act('09000000-0000-4000-8000-000000000902');
+  v := public.operator_takedown_course('09000000-0000-4000-8000-000000000911', 'review');
+  PERFORM pg_temp.assert_envelope('FIX1.takedown_draft_allow', v, true);
+  v := public.operator_reinstate_course('09000000-0000-4000-8000-000000000911');
+  PERFORM pg_temp.assert_true('FIX1.reinstate_never_reviewed_to_draft',
+    (v -> 'course' ->> 'status') = 'draft', 'reinstate of never-reviewed course lands in draft: ' || v::text);
+  PERFORM pg_temp.act('09000000-0000-4000-8000-000000000901');
+  v := public.course_transition('09000000-0000-4000-8000-000000000911', 'republish');
+  PERFORM pg_temp.assert_envelope('FIX1.republish_after_reinstate_deny', v, false);
+  v := public.course_transition('09000000-0000-4000-8000-000000000912', 'republish');
+  PERFORM pg_temp.assert_envelope('FIX1.republish_never_reviewed_deny', v, false, 'course_review_required');
+  v := public.course_transition('09000000-0000-4000-8000-000000000913', 'republish');
+  PERFORM pg_temp.assert_envelope('FIX1.republish_zero_lessons_deny', v, false, 'course_not_publish_ready');
+  -- Suspended teacher: every authoring write denied.
+  PERFORM pg_temp.act('09000000-0000-4000-8000-000000000903');
+  v := public.course_update('09000000-0000-4000-8000-000000000914', 'Hijack', NULL, 1000, 6, false, NULL);
+  PERFORM pg_temp.assert_envelope('FIX2.suspended_course_update_published_deny', v, false, 'teacher_suspended');
+  v := public.lesson_create('09000000-0000-4000-8000-000000000915', 'New', NULL);
+  PERFORM pg_temp.assert_envelope('FIX2.suspended_lesson_create_deny', v, false, 'teacher_suspended');
+  v := public.lesson_update('09000000-0000-4000-8000-000000000922', 'Renamed', NULL);
+  PERFORM pg_temp.assert_envelope('FIX2.suspended_lesson_update_deny', v, false, 'teacher_suspended');
+  v := public.lesson_delete('09000000-0000-4000-8000-000000000922');
+  PERFORM pg_temp.assert_envelope('FIX2.suspended_lesson_delete_deny', v, false, 'teacher_suspended');
+  v := public.lesson_reorder('09000000-0000-4000-8000-000000000915',
+    ARRAY['09000000-0000-4000-8000-000000000922']::uuid[]);
+  PERFORM pg_temp.assert_envelope('FIX2.suspended_lesson_reorder_deny', v, false, 'teacher_suspended');
+  v := public.course_transition('09000000-0000-4000-8000-000000000914', 'unpublish');
+  PERFORM pg_temp.assert_envelope('FIX2.suspended_transition_deny', v, false, 'teacher_suspended');
+  v := public.course_soft_delete('09000000-0000-4000-8000-000000000916');
+  PERFORM pg_temp.assert_envelope('FIX2.suspended_soft_delete_deny', v, false, 'teacher_suspended');
+END $$;
+RESET ROLE;

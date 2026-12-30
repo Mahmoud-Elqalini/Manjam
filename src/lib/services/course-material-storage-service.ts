@@ -14,9 +14,14 @@ import { createR2Storage, type R2Storage, R2_URL_TTL_SECONDS } from './r2-storag
  * signatures for call-site compatibility but is never trusted for
  * authorization -- the database session behind `client` decides.
  *
- * cleanupStaleMaterialUploads is the exception: it is a scheduler/server job,
- * its RPCs are granted to service_role only, and the caller must pass a
- * service-role client. It must never be wired to a user-facing route.
+ * Ready/deleted transitions are server-only (migration 0031): the route
+ * verifies the R2 object, then completeMaterialUpload/createMaterialDelete
+ * call the transition RPCs through `serverClient`, which MUST be a
+ * service-role client created server-side and never exposed to the browser.
+ * The user `client` still authorizes begin/completion-read/begin-delete, so
+ * a service-role key alone cannot be aimed at another teacher's asset
+ * without first passing the owner checks. cleanupStaleMaterialUploads is a
+ * scheduler/server job on the same terms; never wire it to a public route.
  */
 
 const MATERIAL_UPLOAD_TTL_MS = 60 * 60 * 1000
@@ -77,7 +82,8 @@ export async function createMaterialUpload(client: SupabaseClient, _sessionUserI
   }
 }
 
-export async function completeMaterialUpload(client: SupabaseClient, _sessionUserId: string, assetId: string, r2?: R2Storage) {
+export async function completeMaterialUpload(client: SupabaseClient, _sessionUserId: string, assetId: string, r2?: R2Storage, serverClient?: SupabaseClient) {
+  if (!serverClient) throw new CourseMaterialError('material_finalize_failed')
   const asset = await rpc(client, 'course_material_get_for_completion', { p_asset_id: assetId }, 'material_not_found')
   const key = String(asset.provider_object_key)
   const storage = r2 ?? createR2Storage()
@@ -88,17 +94,17 @@ export async function completeMaterialUpload(client: SupabaseClient, _sessionUse
   const expectedSize = Number(asset.size_bytes)
   if (actual.contentLength === null || actual.contentLength !== expectedSize
       || actual.contentLength > maxMaterialBytes || actual.contentType !== asset.content_type) {
-    await rpc(client, 'course_material_transition_upload', { p_asset_id: assetId, p_to_state: 'delete_pending' }, 'material_finalize_failed')
+    await rpc(serverClient, 'course_material_transition_upload', { p_asset_id: assetId, p_to_state: 'delete_pending' }, 'material_finalize_failed')
     try {
       await storage.deleteObject({ key })
-      await rpc(client, 'course_material_transition_upload', { p_asset_id: assetId, p_to_state: 'deleted' }, 'material_finalize_failed')
+      await rpc(serverClient, 'course_material_transition_upload', { p_asset_id: assetId, p_to_state: 'deleted' }, 'material_finalize_failed')
     } catch {
       console.error('R2 material cleanup remains pending', { assetId, reason: 'uploaded_object_mismatch' })
     }
     throw new CourseMaterialError(actual.contentLength !== null && actual.contentLength > maxMaterialBytes ? 'material_too_large' : 'uploaded_object_mismatch')
   }
 
-  await rpc(client, 'course_material_transition_upload', { p_asset_id: assetId, p_to_state: 'ready' }, 'material_finalize_failed')
+  await rpc(serverClient, 'course_material_transition_upload', { p_asset_id: assetId, p_to_state: 'ready' }, 'material_finalize_failed')
   return { assetId, state: 'ready' as const }
 }
 
@@ -154,7 +160,8 @@ export async function cleanupStaleMaterialUploads(client: SupabaseClient, r2?: R
   return { scanned: assets.length, deleted, pending }
 }
 
-export async function createMaterialDelete(client: SupabaseClient, _sessionUserId: string, assetId: string, r2?: R2Storage) {
+export async function createMaterialDelete(client: SupabaseClient, _sessionUserId: string, assetId: string, r2?: R2Storage, serverClient?: SupabaseClient) {
+  if (!serverClient) throw new CourseMaterialError('material_delete_pending')
   const begun = await rpc(client, 'course_material_begin_delete', { p_asset_id: assetId }, 'material_delete_state_failed')
   if (begun.already_deleted === true) return { deleted: true }
 
@@ -166,6 +173,6 @@ export async function createMaterialDelete(client: SupabaseClient, _sessionUserI
     throw new CourseMaterialError('material_delete_pending')
   }
 
-  await rpc(client, 'course_material_finish_delete', { p_asset_id: assetId }, 'material_delete_pending')
+  await rpc(serverClient, 'course_material_finish_delete', { p_asset_id: assetId }, 'material_delete_pending')
   return { deleted: true }
 }

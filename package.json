@@ -25,6 +25,8 @@
     "test:security:008:materials:http": "node --experimental-strip-types tests/security/008-courses/material-postgrest.test.ts",
     "test:security:008:operator-authoring": "node --experimental-strip-types tests/security/008-courses/operator-authoring-operations.test.ts",
     "test:security:008:age-consent": "node --experimental-strip-types tests/security/008-courses/age-consent-operations.test.ts",
+    "test:security:008:cover": "node --experimental-strip-types tests/security/008-courses/cover-operations.test.ts",
+    "test:security:008:phase1:http": "node --experimental-strip-types tests/security/008-courses/phase1-postgrest.test.ts",
     "test:security:008:email": "vitest run --configLoader native --config vitest.security.config.mts tests/security/008-courses/auth-email-delivery.test.ts",
     "test:security:008:r2-bundle": "vitest run --configLoader native --config vitest.security.config.mts tests/security/008-courses/r2-client-secrets.test.ts",
     "test:watch": "vitest",

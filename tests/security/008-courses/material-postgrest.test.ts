@@ -131,6 +131,10 @@ async function main() {
         ('${other.id}', 'approved', '${operator.id}', now()),
         ('${unapproved.id}', 'pending', NULL, NULL);
       INSERT INTO public.operator_capabilities (user_id, granted_by) VALUES ('${operator.id}', NULL);
+      INSERT INTO private.user_demographics (user_id, date_of_birth) VALUES
+        ('${owner.id}', '1990-01-01'), ('${other.id}', '1990-01-01'), ('${unapproved.id}', '1990-01-01');
+      INSERT INTO public.teacher_terms_acceptances (teacher_user_id, terms_version) VALUES
+        ('${owner.id}', 'placeholder-v1'), ('${other.id}', 'placeholder-v1'), ('${unapproved.id}', 'placeholder-v1');
       INSERT INTO public.courses (id, owner_id, title, price_piasters, access_duration_months, status) VALUES
         ('${courseId}', '${owner.id}', 'HTTP material course ${suffix}', 1000, 6, 'draft'),
         ('${unapprovedCourseId}', '${unapproved.id}', 'HTTP unapproved course ${suffix}', 1000, 6, 'draft');
@@ -184,9 +188,13 @@ async function main() {
     record('T010.http.forged_identity_rejected', forged.status >= 400,
       `status=${forged.status} body=${JSON.stringify(forged.body)}`)
 
-    const ready = await rpc('course_material_transition_upload', owner.jwt,
+    const selfReady = await rpc('course_material_transition_upload', owner.jwt,
       { p_asset_id: assetId, p_to_state: 'ready' })
-    record('T010.http.owner_transition_ready',
+    record('T010.http.owner_transition_deny', selfReady.status >= 400,
+      `status=${selfReady.status} body=${JSON.stringify(selfReady.body)}`)
+    const ready = await rpc('course_material_transition_upload', null,
+      { p_asset_id: assetId, p_to_state: 'ready' }, serviceKey)
+    record('T010.http.server_transition_ready',
       ready.status === 200 && ready.body.ok === true,
       `status=${ready.status} body=${JSON.stringify(ready.body)}`)
 
@@ -233,6 +241,8 @@ async function main() {
         const ids = userIds.map((id) => `'${id}'`).join(',')
         psql(`
           DELETE FROM public.teacher_approvals WHERE teacher_user_id IN (${ids});
+          DELETE FROM public.teacher_terms_acceptances WHERE teacher_user_id IN (${ids});
+          DELETE FROM private.user_demographics WHERE user_id IN (${ids});
           DELETE FROM public.operator_capabilities WHERE user_id IN (${ids});
         `)
       }
