@@ -1,6 +1,7 @@
 import nextEnv from '@next/env'
 import { createClient } from '@supabase/supabase-js'
 import { expect, test } from '@playwright/test'
+import { seedVisualDemographics } from './helpers/sign-in'
 
 nextEnv.loadEnvConfig(process.cwd())
 
@@ -25,6 +26,9 @@ test.describe('Authentication flow', () => {
     if (createError || !data.user) throw createError ?? new Error('Could not create the visual test user.')
 
     try {
+      // FR-025 age gate: without registered demographics the post-login
+      // navigation lands on /dashboard/account/age instead of /dashboard.
+      await seedVisualDemographics(email, password)
       const browserErrors: string[] = []
       page.on('pageerror', (error) => browserErrors.push(error.message))
       page.on('console', (message) => {

@@ -136,6 +136,49 @@ Course-linked exam access remains governed by the existing exam rules and is not
 - **FR-023**: Sale fee rate and fixed gateway fee MUST come from operator configuration and be snapshotted per sale. Illustrative Paymob fee examples are not contractual values.
 - **FR-024**: A teacher MUST have at most one free-priced course, limited to 5 total video hours, and not counted against the paid-course plan limit. Duration enforcement starts in Phase 2 after provider-confirmed video duration exists. Changing a price to zero MUST be rejected if it would violate the one-free-course or five-hour limit; deleted courses continue to count.
 - **FR-025**: All new registrations MUST enforce the minimum age of 4 using privately stored date of birth, accessed only by server/RLS-protected operations and never exposed to clients. Under-15 account creation, authentication, verification, consent and watermark behavior MUST follow G2; the linked guardian must be at least 18 to create/link that account, consent, or pay. Ages 15–17 consent and payment MUST follow G2. Publishers are at least 18 and approved.
+
+  > **FR-025 enforcement boundary (implementation note, 2027-01-01).** The
+  > "no demographics, no app" gate for a signed-in account lives **only in
+  > the Next.js proxy** (`src/proxy.ts`): authenticated page routes redirect
+  > to `/dashboard/account/age`, authenticated `/api/*` routes return 403
+  > `demographics_required`, an RPC error fails closed, and the age page
+  > itself (plus logout) stays reachable. That is a UX/session gate, not a
+  > database boundary: a signed-in user calling Supabase directly
+  > (PostgREST RPC or table access with their own JWT) never passes through
+  > the proxy, so the gate does not apply there. This round deliberately
+  > makes **no exam/group RLS change**: legacy exam/group policies do not
+  > check demographics, so an account without registered demographics
+  > (including an under-4 leftover Auth account, which can never register
+  > demographics, and any pre-FR-025 account) can still do whatever legacy
+  > RLS allows when calling Supabase directly. Therefore every course
+  > operation whose correctness depends on age/consent MUST enforce
+  > demographics **in the database** (SECURITY DEFINER RPC and/or RLS),
+  > never by relying on the proxy.
+  >
+  > Already enforced in the database (Phase 1, migrations 0027–0034):
+  > `registration_register_demographics` (minimum age 4, DOB private);
+  > `teacher_apply` (adult DOB required) and every authoring write behind
+  > `private.authoring_publisher_denial` (verified 18+, terms accepted,
+  > approved — course/lesson create/update/transition/soft-delete,
+  > material and cover begin-upload/remove/register-derivative);
+  > guardian-link and consent operations (verified-adult guardian, learner
+  > age band, active consent); `guardian_watermark_identity` (learner age
+  > band + active guardian link for under-15); and `payment_eligibility`
+  > (learner band, active consent, G2 payer rules) — but that last one is
+  > an **advisory check only**: Phase 1 has no enrollment or payment-order
+  > tables, so nothing yet gates an actual enrollment or charge on it.
+  > Operator RPCs check operator capability only, not demographics, and
+  > own-status/list/plan/public-cover reads do not check demographics.
+  >
+  > Must enforce demographics in the database when built, at minimum:
+  > enrollment creation (free and paid — beneficiary demographics and
+  > active consent, G2 payer rules); payment-order creation and webhook
+  > fulfillment/reconciliation (re-check at fulfillment and record the
+  > G20 purchase-time age/consent snapshot; calling `payment_eligibility`
+  > from the client or proxy is not enforcement); teacher plan purchase
+  > (verified adult, approved); learner issuance of protected video and
+  > material URLs; course MCQ practice read/answer; and refund/payout
+  > operations for their beneficiary/payee.
 - **FR-026**: Course-wide and lesson practice MUST be multiple-choice only, use separate course-question and answer tables, require owner-only authoring and active-enrollment access, and keep answer evaluation server-side. Exam data and triggers remain untouched.
 - **FR-027**: The operator MUST be able to record teacher payouts and learner refunds as append-only financial records in the first release. Teacher approval and first-course review require one operator who is not the item subject. Each refund, including automatic paid-unfulfilled and exception refunds, requires one operator decision by someone who is not the requester, buyer, beneficiary, course owner/teacher, or payee. Only teacher payouts and teacher-debit write-offs require two distinct operator actors; creator and approver differ, and neither may be the payee/affected teacher. A backup operator MUST be provisioned before the first payout.
 - **FR-028**: Only the project owner may grant or revoke operator capability; users MUST NOT self-promote through the UI or API. A primary and independent backup operator MUST be provisioned and tested before pilot. `/operator` access is server-authorized.

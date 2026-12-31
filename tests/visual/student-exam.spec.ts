@@ -2,7 +2,7 @@ import nextEnv from '@next/env'
 import { createServerClient } from '@supabase/ssr'
 import { createClient } from '@supabase/supabase-js'
 import { expect, test } from '@playwright/test'
-import { visualAppOrigin } from './helpers/sign-in'
+import { registerVisualDemographics, visualAppOrigin } from './helpers/sign-in'
 
 nextEnv.loadEnvConfig(process.cwd())
 
@@ -77,6 +77,9 @@ test.describe('Student exam-taking visual regression', () => {
         })
         const { error: signInError } = await authClient.auth.signInWithPassword({ email, password })
         if (signInError) throw signInError
+        // FR-025 age gate: seed adult demographics so navigation is not
+        // redirected to /dashboard/account/age.
+        await registerVisualDemographics(authClient)
         await context.addCookies([...cookieJar].map(([name, value]) => ({ name, value, url: visualAppOrigin() })))
         await page.goto(`/student/exam/${attemptId}`, { waitUntil: 'domcontentloaded' })
         await expect(page.getByText('Which option matches the sample?')).toBeVisible({ timeout: 30_000 })

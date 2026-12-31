@@ -1,76 +1,187 @@
-name: Playwright Tests
+name: CI
 
+# Single CI workflow for Manjam (formerly "Playwright Tests"; kept in this file
+# so there is exactly one workflow). Runs typecheck, lint, unit tests, the
+# 008-courses SQL/HTTP security suites, and Playwright against a local
+# Supabase stack built from scratch from supabase/migrations. Local/dummy
+# credentials only: keys come from the ephemeral local stack, R2 values are
+# inert dummies, and no repository secrets are used.
 on:
   push:
-    branches: [ main ]
+    branches: [main, 008-courses]
   pull_request:
-    branches: [ main ]
+    branches: [main, 008-courses]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
-    timeout-minutes: 60
+    timeout-minutes: 75
     runs-on: ubuntu-latest
-    
+
     steps:
-    - uses: actions/checkout@v4
-    
-    - uses: actions/setup-node@v4
-      with:
-        node-version: lts/*
-        cache: 'npm'
-        
-    - name: Install dependencies
-      run: npm ci
+      - uses: actions/checkout@v4
 
-    - name: Setup Supabase CLI
-      uses: supabase/setup-cli@v1
-      with:
-        version: latest
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
 
-    - name: Start Supabase
-      run: supabase start
+      - name: Install dependencies
+        run: npm ci
 
-    - name: Setup environment variables
-      run: |
-        echo "NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321" > .env.local
-        echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=$(supabase status -o json | jq -r .ANON_KEY)" >> .env.local
-        echo "SUPABASE_SERVICE_ROLE_KEY=$(supabase status -o json | jq -r .SERVICE_ROLE_KEY)" >> .env.local
+      - name: Typecheck (app + unit tests)
+        run: |
+          npm run typecheck
+          npm run typecheck:tests
 
-    - name: Serve Supabase Edge Functions
-      run: |
-        supabase functions serve > /tmp/supabase-functions.log 2>&1 &
-        for attempt in $(seq 1 60); do
-          status=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:54321/functions/v1/start-attempt)
-          if [ "$status" = "401" ] || [ "$status" = "400" ]; then exit 0; fi
-          sleep 2
-        done
-        cat /tmp/supabase-functions.log
-        exit 1
+      - name: Lint
+        run: npm run lint
 
-    - name: Run unit and Supabase integration tests
-      run: npm test
+      # Supabase CLI comes from the pinned devDependency (package.json), not
+      # "latest", so CI matches the version used locally.
+      - name: Start local Supabase (migrations from scratch)
+        run: |
+          npx supabase --version
+          npx supabase start
+          # Explicit from-scratch proof: drop and re-apply every migration in
+          # supabase/migrations on the fresh local database. No seed files are
+          # configured ([db.seed] sql_paths = [] in supabase/config.toml).
+          npx supabase db reset --local --yes
 
-      
-    - name: Install Playwright Browsers
-      run: npx playwright install --with-deps
-      
-    - name: Run Playwright tests
-      run: npx playwright test
-      env:
-        CI: true
-        
-    - name: Upload Playwright report
-      uses: actions/upload-artifact@v4
-      if: always()
-      with:
-        name: playwright-report
-        path: playwright-report/
-        retention-days: 15
+      - name: Configure local environment variables
+        run: |
+          status_env="$(npx supabase status -o env)"
+          anon_key="$(printf '%s\n' "$status_env" | sed -n 's/^ANON_KEY="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p')"
+          service_role_key="$(printf '%s\n' "$status_env" | sed -n 's/^SERVICE_ROLE_KEY="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p')"
+          test -n "$anon_key"
+          test -n "$service_role_key"
+          echo "::add-mask::$anon_key"
+          echo "::add-mask::$service_role_key"
+          {
+            echo "NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321"
+            echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=$anon_key"
+            echo "SUPABASE_SERVICE_ROLE_KEY=$service_role_key"
+            echo "NEXT_PUBLIC_USE_MOCK_COURSES=false"
+            echo "TEST_WEB_PORT=3000"
+            # Inert dummy R2 values: material/cover routes only presign URLs
+            # in tests; no real R2 account is contacted from CI.
+            echo "R2_ACCOUNT_ID=ci-dummy-account"
+            echo "R2_ACCESS_KEY_ID=ci-dummy-access-key"
+            echo "R2_SECRET_ACCESS_KEY=ci-dummy-secret-key"
+            echo "R2_BUCKET_NAME=ci-dummy-bucket"
+          } >> "$GITHUB_ENV"
+          {
+            echo "NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321"
+            echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=$anon_key"
+            echo "SUPABASE_SERVICE_ROLE_KEY=$service_role_key"
+            echo "NEXT_PUBLIC_USE_MOCK_COURSES=false"
+            echo "R2_ACCOUNT_ID=ci-dummy-account"
+            echo "R2_ACCESS_KEY_ID=ci-dummy-access-key"
+            echo "R2_SECRET_ACCESS_KEY=ci-dummy-secret-key"
+            echo "R2_BUCKET_NAME=ci-dummy-bucket"
+          } > .env.local
 
-    - name: Upload Test Results (Linux Snapshots)
-      uses: actions/upload-artifact@v4
-      if: failure()
-      with:
-        name: test-results-linux
-        path: test-results/
-        retention-days: 15
+      - name: Serve Supabase Edge Functions
+        run: |
+          npx supabase functions serve > /tmp/supabase-functions.log 2>&1 &
+          for attempt in $(seq 1 60); do
+            status=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:54321/functions/v1/start-attempt || true)
+            if [ "$status" = "401" ] || [ "$status" = "400" ]; then exit 0; fi
+            sleep 2
+          done
+          cat /tmp/supabase-functions.log
+          exit 1
+
+      # 008-courses SQL security suites. Each harness runs its SQL probes in a
+      # transaction against the local database container and rolls back.
+      # Note: test:security:008:phase-1 is the T001/T005 red-evidence harness
+      # over test-only RLS tables with no policies; it exits 0 while the
+      # expected allow paths fail there. The real-table allow/deny proof is
+      # the materials/operator-authoring/age-consent/cover suites below.
+      - name: 008 SQL security suites
+        run: |
+          npm run test:security:008:phase-1
+          npm run test:security:008:materials
+          npm run test:security:008:operator-authoring
+          npm run test:security:008:age-consent
+          npm run test:security:008:cover
+
+      # phase-1-review-fixes.sql has no node harness by design: run the raw
+      # SQL through psql in the local database container, wrapped in one
+      # transaction that rolls back (as its header specifies). ON_ERROR_STOP
+      # makes any CASE_FAIL exception fail the step; also require at least
+      # one CASE_RESULT|...|PASS and no FAIL lines.
+      - name: 008 SQL review-fixes suite (raw psql)
+        run: |
+          set -o pipefail
+          container="$(docker ps --filter name=supabase_db_manjam --format '{{.Names}}' | head -n 1)"
+          test -n "$container"
+          {
+            echo "BEGIN;"
+            cat supabase/tests/008-courses/phase-1-review-fixes.sql
+            echo "ROLLBACK;"
+          } | docker exec -i "$container" psql -U postgres -d postgres \
+                -v ON_ERROR_STOP=1 -t -A 2>&1 | tee /tmp/phase-1-review-fixes.log
+          grep -q 'CASE_RESULT|[^|]*|PASS|' /tmp/phase-1-review-fixes.log
+          if grep -qE 'CASE_RESULT\|[^|]*\|FAIL\||CASE_FAIL\|' /tmp/phase-1-review-fixes.log; then
+            echo "phase-1-review-fixes.sql reported failing cases"
+            exit 1
+          fi
+          echo "phase-1-review-fixes PASS cases: $(grep -c 'CASE_RESULT|[^|]*|PASS|' /tmp/phase-1-review-fixes.log)"
+
+      # 008-courses HTTP suites: real Auth sign-in + PostgREST RPC calls
+      # against the local stack; both refuse non-loopback API URLs.
+      - name: 008 HTTP security suites
+        run: |
+          npm run test:security:008:phase1:http
+          npm run test:security:008:materials:http
+
+      # Unit tests (mocked + live projects in vitest.config.mts). The live
+      # project runs against the local Supabase above. Intentionally skipped
+      # red suites, each labelled in-file with its task ID from
+      # specs/008-courses/tasks.md: course-cover-publish (T070/T071),
+      # course-eligibility (T059/T060), under-15-account (T077/T060), and
+      # operator-approval-policy (T090/T092/T037/T073). Not run here:
+      # test:security:008:email (T091/T092 live-SMTP gate, expected red until
+      # custom SMTP exists) and test:security:008:r2-bundle (needs a
+      # production build).
+      - name: Unit tests
+        run: npm test
+
+      # Chromium only in CI: Linux snapshots exist only for Chromium (plus
+      # auth.spec.ts for all browsers); Firefox/WebKit baselines are win32
+      # only, so those projects cannot pass on a Linux runner yet.
+      # Known gap: bilingual-theme, student-results, and unified-dashboard
+      # have no Linux snapshots at all and will fail until baselines are
+      # generated on Linux. Visual test users get adult demographics seeded
+      # via tests/visual/helpers/sign-in.ts so the FR-025 age gate does not
+      # redirect them to /dashboard/account/age.
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright tests (Chromium)
+        run: npx playwright test --project=chromium
+        env:
+          CI: true
+
+      - name: Upload Playwright report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 15
+
+      - name: Upload test results
+        uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: test-results
+          path: test-results/
+          retention-days: 15

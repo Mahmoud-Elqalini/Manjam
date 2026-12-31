@@ -17,6 +17,7 @@ const mockedTests = [
   'tests/unit/services/group-invitation-service.test.ts',
   'tests/unit/services/owner-field-services.test.ts',
   'tests/unit/services/preferences.test.ts',
+  'tests/unit/lib/proxy.test.ts',
 ]
 
 export default defineConfig(({ mode }) => {

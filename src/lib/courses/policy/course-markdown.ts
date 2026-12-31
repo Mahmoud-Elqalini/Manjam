@@ -69,10 +69,14 @@ export function validateCourseMarkdown(text: string | null): CourseMarkdownError
     const before = m.index > 0 ? scanned[m.index - 1] : ''
     const target = m[2]
     // Glued bracket is code only when target is not a real URL:
-    // Click[here](https://evil.com) is a link, handlers[name](e.x) is code.
+    // Click[here](https://evil.com) and Click[here](//evil.com)
+    // (protocol-relative) are links, handlers[name](e.x) is code.
     if (/[\w$\])]/.test(before)) {
       const t = (target ?? '').trim().replace(/^<|>$/g, '').split(/\s+/)[0] ?? ''
-      const realUrl = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(t) || t.toLowerCase().startsWith('www.')
+      const realUrl =
+        /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(t) ||
+        t.toLowerCase().startsWith('www.') ||
+        t.startsWith('//')
       if (!realUrl) continue
     }
     const ref = m[3]

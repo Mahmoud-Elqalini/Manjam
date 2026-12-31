@@ -51,6 +51,9 @@ const s = `<div>${x}</div>`
   ('Click[here](https://evil.com)', 'markdown_links_not_allowed'),
   ('see[this](www.x.com)', 'markdown_links_not_allowed'),
   ('Click[here](tel:123)', 'markdown_links_not_allowed'),
+  ('Click[here](//evil.com)', 'markdown_links_not_allowed'),
+  ('[here](//evil.com)', 'markdown_links_not_allowed'),
+  ('see[this](//evil.com/path)', 'markdown_links_not_allowed'),
   ('<b>bold</b>', 'markdown_html_not_allowed'),
   ('`<b>x</b>` then <b>bold</b>', 'markdown_html_not_allowed')
   ) AS t(txt, expected) LOOP
