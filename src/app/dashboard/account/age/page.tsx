@@ -182,6 +182,11 @@ export default function AgeConsentPage() {
 
   async function handleRegisterDob(event: FormEvent) {
     event.preventDefault()
+    if (!dob) return
+    const shown = new Intl.DateTimeFormat(language === 'ar' ? 'ar-EG' : 'en-GB', {
+      day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
+    }).format(new Date(`${dob}T00:00:00Z`))
+    if (!window.confirm(t('ageConsent.status.dobConfirm').replace('{date}', shown))) return
     await run('status', 'register-dob', async () => {
       await registerDemographics(createClient(), dob)
       setDob('')
@@ -463,7 +468,7 @@ export default function AgeConsentPage() {
                         {t('ageConsent.consent.adultNotRequired')}
                       </p>
                     )}
-                    {termsVersion && !consentStatus?.consentActive && (
+                    {band !== 'adult' && termsVersion && !consentStatus?.consentActive && (
                       <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-text">
                         <input
                           type="checkbox"
@@ -476,7 +481,7 @@ export default function AgeConsentPage() {
                       </label>
                     )}
                     <div className="flex flex-wrap gap-2">
-                      {!consentStatus?.consentActive && (
+                      {band !== 'adult' && !consentStatus?.consentActive && (
                         <Button
                           type="button"
                           loading={busy === 'grant-consent'}

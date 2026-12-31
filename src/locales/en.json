@@ -606,6 +606,7 @@
       "dobPrivacy": "Your date of birth is stored privately, is never shown on your profile or to other users, and only the age band below is ever displayed.",
       "dobImmutable": "You can register it only once and cannot change it yourself afterwards, so please enter it carefully. Accounts are not available under age 4.",
       "dobSubmit": "Register date of birth",
+      "dobConfirm": "You entered {date}. This date of birth will be saved permanently and cannot be changed by you afterwards. Continue?",
       "registered": "Your date of birth is registered. It stays private and is never shown here.",
       "bands": {
         "under_4": "Under 4",

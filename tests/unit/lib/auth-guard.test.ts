@@ -34,3 +34,18 @@ describe('Auth Guard Routing Logic', () => {
     expect(resolveAuthRedirect('/student', true)).toBe('/dashboard')
   })
 })
+
+import { resolveAgeGateRedirect } from '../../../src/lib/auth-guard'
+
+describe('Age registration gate (FR-025)', () => {
+  it('redirects authenticated users without demographics to age page from every protected route', () => {
+    for (const p of ['/dashboard','/dashboard/courses','/operator','/','/login','/register'])
+      expect(resolveAgeGateRedirect(p, true, false)).toBe('/dashboard/account/age')
+  })
+  it('never loops on age page, reset-password, or when registered/unauthenticated', () => {
+    expect(resolveAgeGateRedirect('/dashboard/account/age', true, false)).toBeNull()
+    expect(resolveAgeGateRedirect('/reset-password', true, false)).toBeNull()
+    expect(resolveAgeGateRedirect('/dashboard', true, true)).toBeNull()
+    expect(resolveAgeGateRedirect('/dashboard', false, false)).toBeNull()
+  })
+})

@@ -67,8 +67,14 @@ export function validateCourseMarkdown(text: string | null): CourseMarkdownError
     // Code call/index syntax: handlers[name](event.target), arr[i](x / 2).
     // A bracket glued to an identifier or another bracket is code, not a link.
     const before = m.index > 0 ? scanned[m.index - 1] : ''
-    if (/[\w$\])]/.test(before)) continue
     const target = m[2]
+    // Glued bracket is code only when target is not a real URL:
+    // Click[here](https://evil.com) is a link, handlers[name](e.x) is code.
+    if (/[\w$\])]/.test(before)) {
+      const t = (target ?? '').trim().replace(/^<|>$/g, '').split(/\s+/)[0] ?? ''
+      const realUrl = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(t) || t.toLowerCase().startsWith('www.')
+      if (!realUrl) continue
+    }
     const ref = m[3]
     if (target !== undefined && looksLikeUrlTarget(target)) return 'markdown_links_not_allowed'
     if (ref !== undefined && definitions.has(ref.trim().toLowerCase())) {

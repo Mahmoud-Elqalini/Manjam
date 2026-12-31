@@ -31,3 +31,21 @@ export function resolveAuthRedirect(pathname: string, isAuthenticated: boolean):
 
   return null;
 }
+
+const AGE_GATE_EXEMPT = new Set(['/dashboard/account/age', '/reset-password']);
+
+/**
+ * FR-025: authenticated users without registered demographics (incl.
+ * under-4 leftovers and login after email confirmation) are gated to
+ * the age page from every route. Exempt paths prevent redirect loops;
+ * logout stays available from the age page shell.
+ */
+export function resolveAgeGateRedirect(
+  pathname: string,
+  isAuthenticated: boolean,
+  demographicsRegistered: boolean,
+): string | null {
+  if (!isAuthenticated || demographicsRegistered) return null;
+  if (AGE_GATE_EXEMPT.has(pathname)) return null;
+  return '/dashboard/account/age';
+}
