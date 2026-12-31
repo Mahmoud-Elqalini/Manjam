@@ -10,6 +10,7 @@ import {
   getTeacherApplicationStatus,
   listConfiguration,
   listCourseReviews,
+  listOperatorPlans,
   listPlans,
   listTeacherApplications,
   mapConfiguration,
@@ -162,6 +163,8 @@ describe('operator service (T008, RPC-only)', () => {
         requestedAt: '2026-12-01T00:00:00Z',
         reviewedAt: null,
         decisionReason: null,
+        applicantDisplayName: null,
+        applicantEmail: null,
       },
     ])
     await listTeacherApplications(client, null)
@@ -494,5 +497,37 @@ describe('configuration value helpers', () => {
       expect(entries).toHaveLength(CONFIGURATION_KEYS.length)
       expect(entries.every((entry) => !entry.present)).toBe(true)
     }
+  })
+})
+
+describe('operator review fixes (88f493a)', () => {
+  it('lists all plans through the operator-only RPC', async () => {
+    const { client, calls } = fakeClient({
+      operator_list_plans: { data: { ok: true, plans: [
+        { code: 'free', monthly_price_piasters: 0, paid_course_limit: 1, video_hour_cap_hours: 2, commission_rate_basis_points: 2000, is_active: true },
+        { code: 'old', monthly_price_piasters: 500, paid_course_limit: 3, video_hour_cap_hours: 5, commission_rate_basis_points: 1500, is_active: false },
+      ] }, error: null },
+    })
+    const plans = await listOperatorPlans(client)
+    expect(calls[0].name).toBe('operator_list_plans')
+    expect(plans.map((p) => [p.code, p.isActive])).toEqual([['free', true], ['old', false]])
+  })
+  it('maps applicant and owner display name/email', async () => {
+    const { client } = fakeClient({
+      operator_list_teacher_applications: { data: { ok: true, applications: [{
+        application_id: 'app-a', teacher_user_id: 'teacher-a', status: 'pending',
+        requested_at: null, reviewed_at: null, decision_reason: null,
+        applicant_display_name: 'Mona Teacher', applicant_email: 'mona@example.test',
+      }] }, error: null },
+      operator_list_course_reviews: { data: { ok: true, courses: [{
+        ...rawCourse, owner_display_name: 'Mona Teacher', owner_email: 'mona@example.test',
+      }] }, error: null },
+    })
+    const [app] = await listTeacherApplications(client)
+    expect(app.applicantDisplayName).toBe('Mona Teacher')
+    expect(app.applicantEmail).toBe('mona@example.test')
+    const [course] = await listCourseReviews(client)
+    expect(course.ownerDisplayName).toBe('Mona Teacher')
+    expect(course.ownerEmail).toBe('mona@example.test')
   })
 })

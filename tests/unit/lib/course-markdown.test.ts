@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { renderCourseMarkdown, validateCourseMarkdown } from '../../../src/lib/courses/policy/course-markdown'
+import markdownCases from '../../fixtures/course-markdown-cases.json'
 
 describe('course Markdown policy (T003)', () => {
   it('renders allowed formatting and rejects links and images', () => {
@@ -25,6 +26,11 @@ describe('course Markdown policy (T003)', () => {
       '```ts\nconst el = "<div>" // [x](https://example.com)\n```',
       'Inline `![alt](https://example.com/x.png)` is code',
     ]) expect(validateCourseMarkdown(text), text).toBeNull()
+  })
+  it('matches the shared client/SQL case table (review 88f493a)', () => {
+    for (const c of markdownCases) {
+      expect(validateCourseMarkdown(c.text), c.text).toBe(c.error)
+    }
   })
   it('still rejects real links, images and raw HTML outside code', () => {
     expect(validateCourseMarkdown('[click](https://example.com)')).toBe('markdown_links_not_allowed')

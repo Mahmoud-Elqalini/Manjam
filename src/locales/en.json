@@ -503,7 +503,8 @@
       "submitDone": "Your course is published.",
       "withdrawDone": "The course was withdrawn from review and is a draft again.",
       "unpublishDone": "The course was unpublished.",
-      "republishDone": "The course is published again."
+      "republishDone": "The course is published again.",
+      "rejectionReason": "Review decision: this course was returned to draft. Reason:"
     },
     "lessons": {
       "title": "Lessons",
@@ -589,7 +590,8 @@
       "title": "Before you can create courses",
       "ageUnverified": "Course publishers must be verified adults. Complete your age registration to continue; if you are under 18, course creation is not available for your account.",
       "under18": "Course publishers must be at least 18 years old, so course creation is not available for your account.",
-      "action": "Complete age registration"
+      "action": "Complete age registration",
+      "ageStatusError": "We could not load your age verification status. Check your connection and try again."
     }
   },
   "ageConsent": {

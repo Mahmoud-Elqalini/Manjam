@@ -16,7 +16,7 @@ import {
   getOperatorCourse,
   listConfiguration,
   listCourseReviews,
-  listPlans,
+  listOperatorPlans,
   listTeacherApplications,
   reinstateCourse,
   reviewCourse,
@@ -135,7 +135,7 @@ export default function OperatorPage() {
     setPlansLoading(true)
     setPlansError('')
     try {
-      setPlans(await listPlans(createClient()))
+      setPlans(await listOperatorPlans(createClient()))
       loadedTabs.current.add('plans')
     } catch (error) {
       setPlansError(operatorErrorMessage(t, error))
@@ -396,6 +396,13 @@ export default function OperatorPage() {
           {' · '}
           {t('operator.courses.ownerId')}: <span dir="ltr">{course.ownerId}</span>
         </p>
+        {(course.ownerDisplayName || course.ownerEmail) && (
+          <p className="break-all text-sm text-text">
+            {course.ownerDisplayName && <SafeText value={course.ownerDisplayName} />}
+            {course.ownerDisplayName && course.ownerEmail ? ' · ' : ''}
+            {course.ownerEmail && <span dir="ltr">{course.ownerEmail}</span>}
+          </p>
+        )}
         {course.takedownReason && (
           <p className="text-sm text-danger-text">
             {t('operator.courses.takedownReason').replace('{reason}', course.takedownReason)}
@@ -539,7 +546,20 @@ export default function OperatorPage() {
                             <div className="flex flex-wrap items-start justify-between gap-3">
                               <div className="min-w-0 space-y-1.5">
                                 <TeacherStatusBadge status={application.status} t={t} />
-                                <p className="break-all text-sm text-text">
+                                {(application.applicantDisplayName || application.applicantEmail) && (
+                                  <p className="break-all text-sm font-medium text-text">
+                                    {application.applicantDisplayName && (
+                                      <SafeText value={application.applicantDisplayName} />
+                                    )}
+                                    {application.applicantDisplayName && application.applicantEmail
+                                      ? ' · '
+                                      : ''}
+                                    {application.applicantEmail && (
+                                      <span dir="ltr">{application.applicantEmail}</span>
+                                    )}
+                                  </p>
+                                )}
+                                <p className="break-all text-xs text-muted dark:text-muted">
                                   {t('operator.applications.teacherUserId')}:{' '}
                                   <span dir="ltr">{application.teacherUserId}</span>
                                 </p>

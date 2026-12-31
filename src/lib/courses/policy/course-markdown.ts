@@ -41,7 +41,7 @@ function looksLikeUrlTarget(target: string): boolean {
     t.startsWith('/') ||
     t.startsWith('#') ||
     t.includes('/') ||
-    /\.[a-zA-Z]{2,}($|[/?#])/.test(t)
+    /\.[a-zA-Z]+($|[/?#])/.test(t)
   )
 }
 
@@ -58,12 +58,16 @@ export function validateCourseMarkdown(text: string | null): CourseMarkdownError
   for (const m of scanned.matchAll(IMAGE)) {
     const target = m[2]
     const ref = m[3]
-    if (target !== undefined && looksLikeUrlTarget(target)) return 'markdown_images_not_allowed'
+    if (target !== undefined) return 'markdown_images_not_allowed'
     if (ref !== undefined) return 'markdown_images_not_allowed'
     if (target === undefined && ref === undefined) return 'markdown_images_not_allowed'
   }
 
   for (const m of scanned.matchAll(LINK)) {
+    // Code call/index syntax: handlers[name](event.target), arr[i](x / 2).
+    // A bracket glued to an identifier or another bracket is code, not a link.
+    const before = m.index > 0 ? scanned[m.index - 1] : ''
+    if (/[\w$\])]/.test(before)) continue
     const target = m[2]
     const ref = m[3]
     if (target !== undefined && looksLikeUrlTarget(target)) return 'markdown_links_not_allowed'

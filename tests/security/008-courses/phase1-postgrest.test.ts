@@ -75,7 +75,7 @@ async function main() {
   const userIds: string[] = []
   let courseId = ''
   let priorConfig = ''
-  const configKeys = ['uploads_enabled', 'max_material_bytes', 'teacher_terms_version', 'learner_consent_terms_version']
+  const configKeys = ['uploads_enabled', 'max_material_bytes', 'teacher_terms_version', 'learner_consent_terms_version', 'gateway_fee_fixed_piasters']
 
   async function createUser(label: string) {
     const email = `phase1-${label}-${suffix}@example.test`
@@ -169,6 +169,21 @@ async function main() {
       { p_application_id: applicationId, p_decision: 'approve' })
     record('T007.http.operator_approve_teacher', okEnv(approve) && approve.body.status === 'approved',
       `status=${approve.status} body=${JSON.stringify(approve.body)}`)
+
+    // Review 88f493a item 3: JSON null over PostgREST clears nullable keys only
+    const setFee = await rpc('operator_set_configuration', operator.jwt,
+      { p_key: 'gateway_fee_fixed_piasters', p_value: 250 })
+    record('T007.http.config_set_nullable', okEnv(setFee),
+      `status=${setFee.status} body=${JSON.stringify(setFee.body)}`)
+    const clearFee = await rpc('operator_set_configuration', operator.jwt,
+      { p_key: 'gateway_fee_fixed_piasters', p_value: null })
+    record('T007.http.config_clear_nullable_json_null', okEnv(clearFee) && clearFee.body.value === null,
+      `status=${clearFee.status} body=${JSON.stringify(clearFee.body)}`)
+    const clearNonNullable = await rpc('operator_set_configuration', operator.jwt,
+      { p_key: 'max_material_bytes', p_value: null })
+    record('T007.http.config_clear_nonnullable_deny',
+      errEnv(clearNonNullable, 'invalid_configuration_value'),
+      `status=${clearNonNullable.status} body=${JSON.stringify(clearNonNullable.body)}`)
 
     const created = await rpc('course_create', teacher.jwt, {
       p_title: `HTTP phase1 course ${suffix}`, p_description: null,

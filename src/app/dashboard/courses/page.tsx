@@ -52,6 +52,7 @@ export default function MyCoursesPage() {
   const [teacherApplication, setTeacherApplication] = useState<OwnTeacherApplication | null>(null)
   const [ageStatus, setAgeStatus] = useState<RegistrationAgeStatus | null>(null)
   const [teacherStatusError, setTeacherStatusError] = useState('')
+  const [ageStatusError, setAgeStatusError] = useState('')
   const [applying, setApplying] = useState(false)
   const [applyError, setApplyError] = useState('')
   const [applyNotice, setApplyNotice] = useState('')
@@ -71,6 +72,7 @@ export default function MyCoursesPage() {
     setLoading(true)
     setLoadError('')
     setTeacherStatusError('')
+    setAgeStatusError('')
     try {
       const supabase = createClient()
       const { data: { user } } = await supabase.auth.getUser()
@@ -80,7 +82,10 @@ export default function MyCoursesPage() {
       }
       const [myCourses, age, application] = await Promise.all([
         listMyCourses(supabase),
-        getRegistrationAgeStatus(supabase).catch(() => null),
+        getRegistrationAgeStatus(supabase).catch((error: unknown) => {
+          setAgeStatusError(courseErrorMessage(t, error))
+          return null
+        }),
         getTeacherApplicationStatus(supabase).catch((error: unknown) => {
           setTeacherStatusError(operatorErrorMessage(t, error))
           return null
@@ -172,9 +177,11 @@ export default function MyCoursesPage() {
           <Card className="p-8 text-center text-sm text-muted dark:text-muted">
             <p role="status">{t('common.loading')}</p>
           </Card>
-        ) : teacherStatusError ? (
+        ) : teacherStatusError || ageStatusError ? (
           <Card className="space-y-3 p-8 text-center">
-            <p role="alert" className="text-sm text-danger-text">{teacherStatusError}</p>
+            <p role="alert" className="text-sm text-danger-text">
+              {ageStatusError ? t('courses.eligibility.ageStatusError') : teacherStatusError}
+            </p>
             <Button type="button" variant="secondary" className="min-h-11" onClick={() => void load()}>
               {t('common.retry')}
             </Button>
@@ -279,6 +286,12 @@ export default function MyCoursesPage() {
                         {' · '}
                         {formatCourseAccess(t, course)}
                       </p>
+                      {course.firstCourseRejectionReason && (
+                        <p role="alert" className="rounded-md border border-danger-border bg-danger-soft px-3 py-2 text-sm text-danger-text">
+                          {t('courses.notices.rejectionReason')}{' '}
+                          <SafeText value={course.firstCourseRejectionReason} />
+                        </p>
+                      )}
                       {course.status === 'in_review' && (
                         <p className="flex items-start gap-1.5 text-sm text-warning-text">
                           <Clock size={16} strokeWidth={2} aria-hidden="true" className="mt-0.5 shrink-0" />

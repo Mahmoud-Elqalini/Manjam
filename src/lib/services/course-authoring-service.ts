@@ -30,6 +30,11 @@ export interface AuthoredCourse {
   unlimitedAccess: boolean
   status: CourseStatus
   firstCourseReviewedAt: string | null
+  /** Owner-only; operator responses strip it. */
+  firstCourseRejectionReason: string | null
+  /** Operator queue/detail only. */
+  ownerDisplayName?: string | null
+  ownerEmail?: string | null
   publishedAt: string | null
   takenDownAt: string | null
   takedownReason: string | null
@@ -220,6 +225,9 @@ function mapCourse(raw: RawCourse): AuthoredCourse {
     unlimitedAccess: raw.unlimited_access === true,
     status: str(raw.status) as CourseStatus,
     firstCourseReviewedAt: strOrNull(raw.first_course_reviewed_at),
+    firstCourseRejectionReason: strOrNull(raw.first_course_rejection_reason),
+    ownerDisplayName: strOrNull(raw.owner_display_name),
+    ownerEmail: strOrNull(raw.owner_email),
     publishedAt: strOrNull(raw.published_at),
     takenDownAt: strOrNull(raw.taken_down_at),
     takedownReason: strOrNull(raw.takedown_reason),

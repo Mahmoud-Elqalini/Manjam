@@ -30,6 +30,8 @@ export interface OwnTeacherApplication {
 export interface TeacherApplication {
   applicationId: string
   teacherUserId: string
+  applicantDisplayName: string | null
+  applicantEmail: string | null
   status: Exclude<TeacherApplicationStatus, 'none'>
   requestedAt: string | null
   reviewedAt: string | null
@@ -232,6 +234,8 @@ function mapTeacherApplication(raw: Raw): TeacherApplication {
   return {
     applicationId: str(raw.application_id),
     teacherUserId: str(raw.teacher_user_id),
+    applicantDisplayName: strOrNull(raw.applicant_display_name),
+    applicantEmail: strOrNull(raw.applicant_email),
     status: str(raw.status) as TeacherApplication['status'],
     requestedAt: strOrNull(raw.requested_at),
     reviewedAt: strOrNull(raw.reviewed_at),
@@ -254,6 +258,9 @@ function mapCourse(raw: Raw): AuthoredCourse {
     unlimitedAccess: raw.unlimited_access === true,
     status: str(raw.status) as AuthoredCourse['status'],
     firstCourseReviewedAt: strOrNull(raw.first_course_reviewed_at),
+    firstCourseRejectionReason: strOrNull(raw.first_course_rejection_reason),
+    ownerDisplayName: strOrNull(raw.owner_display_name),
+    ownerEmail: strOrNull(raw.owner_email),
     publishedAt: strOrNull(raw.published_at),
     takenDownAt: strOrNull(raw.taken_down_at),
     takedownReason: strOrNull(raw.takedown_reason),
@@ -443,6 +450,13 @@ export async function setConfiguration(
     value: coerceConfigurationValue(kind, envelope.value),
     present: true,
   }
+}
+
+/** All plans incl. deactivated; operator-only RPC (0034). */
+export async function listOperatorPlans(client: SupabaseClient): Promise<Plan[]> {
+  const envelope = await callRpc(client, 'operator_list_plans')
+  const plans = Array.isArray(envelope.plans) ? envelope.plans : []
+  return plans.map((plan) => mapPlan(plan as Raw))
 }
 
 /** Active plans only (the RPC filters is_active); any signed-in user may read. */
