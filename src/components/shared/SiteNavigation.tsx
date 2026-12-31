@@ -3,7 +3,7 @@
 import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { Bell, BookOpen, ChevronDown, CircleHelp, Compass, FileText, LayoutDashboard, LogOut, Menu, Radio, Settings, UserRound, Users, X, type LucideIcon } from 'lucide-react'
+import { Bell, BookOpen, ChevronDown, CircleHelp, Compass, FileText, LayoutDashboard, LogOut, Menu, Radio, Settings, ShieldCheck, UserRound, Users, X, type LucideIcon } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import type { AuthChangeEvent, Session, User } from '@supabase/supabase-js'
 import { CourseSearch } from '@/components/shared/CourseSearch'
@@ -14,7 +14,7 @@ import { JoinGroupDialog, JoinGroupSuccessNotice } from '@/components/student/Jo
 import { JoinGroupDialogContext, useJoinGroupDialog } from '@/components/student/JoinGroupDialogContext'
 
 type Account = { fullName: string; email: string; avatarUrl: string | null }
-type NavigationIcon = 'dashboard' | 'courses' | 'explore' | 'groups' | 'exams' | 'live' | 'profile' | 'settings' | 'help' | 'logout'
+type NavigationIcon = 'dashboard' | 'courses' | 'explore' | 'groups' | 'exams' | 'live' | 'profile' | 'settings' | 'help' | 'logout' | 'ageConsent'
 type NavigationSection = 'courses' | 'groups' | 'exams'
 const AUTHENTICATED_ROUTE_PREFIXES = ['/dashboard', '/admin', '/student']
 
@@ -29,6 +29,7 @@ const navigationIcons: Record<NavigationIcon, LucideIcon> = {
   settings: Settings,
   help: CircleHelp,
   logout: LogOut,
+  ageConsent: ShieldCheck,
 }
 
 function NavigationIconView({ name, size = 20 }: { name: NavigationIcon; size?: 16 | 18 | 20 | 24 }) {
@@ -369,7 +370,10 @@ export function SiteNavigation({ children }: { children: ReactNode }) {
                 </span>
               </div>
               <div className="manjam-account-menu-items" role="menu" aria-label={t('nav.accountMenu').replace('{name}', account?.fullName || t('dashboard.account'))} onKeyDown={navigateAccountMenu}>
-              <button ref={accountMenuItemRef} className="is-coming-soon" type="button" role="menuitem" tabIndex={-1} aria-disabled="true">
+              <button ref={accountMenuItemRef} type="button" role="menuitem" tabIndex={-1} onClick={() => { setAccountMenuOpen(false); router.push('/dashboard/account/age') }}>
+                  <NavigationIconView name="ageConsent" size={18} /><span>{t('nav.ageConsent')}</span>
+                </button>
+                <button className="is-coming-soon" type="button" role="menuitem" tabIndex={-1} aria-disabled="true">
                   <NavigationIconView name="profile" size={18} /><span>{t('nav.myProfile')}</span><small>{t('nav.soon')}</small>
                 </button>
                 <button className="is-coming-soon" type="button" role="menuitem" tabIndex={-1} aria-disabled="true">

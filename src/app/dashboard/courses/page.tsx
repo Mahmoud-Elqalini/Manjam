@@ -181,13 +181,19 @@ export default function MyCoursesPage() {
           </Card>
         ) : deriveCreateEligibility(ageStatus, teacherApplication?.status ?? null) === 'age_unverified' ||
             deriveCreateEligibility(ageStatus, teacherApplication?.status ?? null) === 'under_18' ? (
-          <Card className="space-y-2 p-6 sm:p-8">
+          <Card className="space-y-3 p-6 sm:p-8">
             <h2 className="text-lg font-semibold text-text">{t('courses.eligibility.title')}</h2>
             <p className="text-sm text-muted dark:text-muted">
               {deriveCreateEligibility(ageStatus, teacherApplication?.status ?? null) === 'under_18'
                 ? t('courses.eligibility.under18')
                 : t('courses.eligibility.ageUnverified')}
             </p>
+            <Link
+              href="/dashboard/account/age"
+              className="inline-flex min-h-11 items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-on-primary transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]"
+            >
+              {t('courses.eligibility.action')}
+            </Link>
           </Card>
         ) : teacherApplication && teacherApplication.status !== 'approved' ? (
           <TeacherApplicationCard

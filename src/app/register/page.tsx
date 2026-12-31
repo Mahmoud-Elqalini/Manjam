@@ -38,7 +38,8 @@ export default function RegisterPage() {
       }
       
       if (data.session) {
-        router.push('/dashboard')
+        // Age registration (T060) is the next step for every new account.
+        router.push('/dashboard/account/age')
       } else {
         setSuccess(true)
       }
@@ -58,6 +59,7 @@ export default function RegisterPage() {
       <AuthLayout title={t('auth.register')} compact>
         <div className="auth-success text-center">
           <h2>{t('auth.registerSuccess')}</h2>
+          <p>{t('auth.registerAgeNote')}</p>
           <Link href="/login">
             <Button variant="secondary" fullWidth>{t('auth.backToLogin')}</Button>
           </Link>
