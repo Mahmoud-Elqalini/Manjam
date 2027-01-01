@@ -26,30 +26,36 @@ test.describe('Global bilingual and theme controls', () => {
 
           await page.goto(pageInfo.path, { waitUntil: 'domcontentloaded' })
           if (pageInfo.name === 'home') {
-            await expect(page.getByRole('heading', { name: locale === 'en' ? 'Exams, organized and ready' : 'امتحاناتك، منظمة وجاهزة' })).toBeVisible()
+            await expect(page.getByRole('heading', { name: locale === 'en' ? 'Discover courses that open new possibilities' : 'اكتشف كورسات تفتح لك آفاقًا جديدة' })).toBeVisible()
           }
           await expect(page.locator('html')).toHaveAttribute('lang', locale)
           await expect(page.locator('html')).toHaveAttribute('dir', locale === 'ar' ? 'rtl' : 'ltr')
           if (theme === 'dark') await expect(page.locator('html')).toHaveClass(/\bdark\b/)
           else await expect(page.locator('html')).not.toHaveClass(/\bdark\b/)
 
-          const languageSelect = page.locator('#preference-language')
-          const themeSelect = page.locator('#preference-theme')
-          await expect(languageSelect).toHaveValue(locale)
-          await expect(themeSelect).toHaveValue(theme)
+          // Language/theme are toggle buttons now (PreferenceControls), not selects.
+          const languageButton = page.locator('[data-preference-controls] button').first()
+          const themeButton = page.locator('[data-preference-controls] button').nth(1)
+          await expect(languageButton).toBeVisible()
+          await expect(themeButton).toHaveAttribute('aria-pressed', theme === 'dark' ? 'true' : 'false')
 
-          await languageSelect.selectOption(locale === 'en' ? 'ar' : 'en')
           const nextLocale = locale === 'en' ? 'ar' : 'en'
-          await expect(page.locator('html')).toHaveAttribute('lang', nextLocale)
+          // Click can land before hydration; retry until the toggle takes effect.
+          await expect(async () => {
+            if ((await page.locator('html').getAttribute('lang')) !== nextLocale) await languageButton.click()
+            await expect(page.locator('html')).toHaveAttribute('lang', nextLocale, { timeout: 2_000 })
+          }).toPass({ timeout: 15_000 })
           await expect(page.locator('html')).toHaveAttribute('dir', nextLocale === 'ar' ? 'rtl' : 'ltr')
-          await themeSelect.selectOption(theme === 'light' ? 'dark' : 'light')
+          await themeButton.click()
           if (theme === 'light') await expect(page.locator('html')).toHaveClass(/\bdark\b/)
           else await expect(page.locator('html')).not.toHaveClass(/\bdark\b/)
 
           // Each public screen is snapshotted in all four supported combinations.
-          await languageSelect.selectOption(locale)
-          await themeSelect.selectOption(theme)
-          await expect(page.locator('html')).toHaveAttribute('lang', locale)
+          await expect(async () => {
+            if ((await page.locator('html').getAttribute('lang')) !== locale) await languageButton.click()
+            await expect(page.locator('html')).toHaveAttribute('lang', locale, { timeout: 2_000 })
+          }).toPass({ timeout: 15_000 })
+          await themeButton.click()
           if (theme === 'dark') await expect(page.locator('html')).toHaveClass(/\bdark\b/)
           else await expect(page.locator('html')).not.toHaveClass(/\bdark\b/)
           await expect(page).toHaveScreenshot(`${pageInfo.name}-${locale}-${theme}.png`, {

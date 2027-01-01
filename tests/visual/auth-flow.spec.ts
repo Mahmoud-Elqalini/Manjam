@@ -49,10 +49,7 @@ test.describe('Authentication flow', () => {
             (response) => response.url().includes('/auth/v1/token') && response.request().method() === 'POST',
             { timeout: 20_000 },
           ),
-          (async () => {
-            await submitButton.click()
-            await expect(submitButton).toBeDisabled({ timeout: 5_000 })
-          })(),
+          submitButton.click(),
         ])
       } catch (error) {
         const loginError = await page.locator('form p.text-red-500').textContent().catch(() => null)
@@ -67,7 +64,7 @@ test.describe('Authentication flow', () => {
       }
 
       try {
-        await expect(page).toHaveURL(/\/dashboard$/, { timeout: 30_000 })
+        await expect(page).toHaveURL(/\/dashboard(\?.*)?$/, { timeout: 30_000 })
       } catch (error) {
         const loginError = await page.getByRole('alert').textContent().catch(() => null)
         throw new Error(

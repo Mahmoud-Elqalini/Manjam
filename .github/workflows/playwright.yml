@@ -157,9 +157,9 @@ jobs:
       # Chromium only in CI: Linux snapshots exist only for Chromium (plus
       # auth.spec.ts for all browsers); Firefox/WebKit baselines are win32
       # only, so those projects cannot pass on a Linux runner yet.
-      # Known gap: bilingual-theme, student-results, and unified-dashboard
-      # have no Linux snapshots at all and will fail until baselines are
-      # generated on Linux. Visual test users get adult demographics seeded
+      # Authenticated specs assert behavior/visibility only (T012: re-baseline
+      # full-page screenshots on Linux); public auth/bilingual specs keep
+      # Linux screenshot baselines. Visual test users get adult demographics seeded
       # via tests/visual/helpers/sign-in.ts so the FR-025 age gate does not
       # redirect them to /dashboard/account/age.
       - name: Install Playwright Chromium
