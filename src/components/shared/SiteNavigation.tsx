@@ -97,7 +97,7 @@ function AuthenticatedFooter() {
         </div>
       </div>
       <div className="manjam-footer-bottom">
-        <span>© {new Date().getFullYear()} {t('publicHome.brandName')} — {t('publicHome.rights')}</span>
+        <span suppressHydrationWarning>© {new Date().getFullYear()} {t('publicHome.brandName')} — {t('publicHome.rights')}</span>
       </div>
     </div>
   </footer>

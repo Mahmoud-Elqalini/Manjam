@@ -96,7 +96,7 @@ export default function PublicHome({ courses, coursesLoading = false }: { course
           </div>
         </div>
         <div className="manjam-footer-bottom">
-          <span>© {new Date().getFullYear()} {t('publicHome.brandName')} — {t('publicHome.rights')}</span>
+          <span suppressHydrationWarning>© {new Date().getFullYear()} {t('publicHome.brandName')} — {t('publicHome.rights')}</span>
           <span>{t('publicHome.footerMotto')}</span>
         </div>
       </div>

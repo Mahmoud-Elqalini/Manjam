@@ -58,9 +58,16 @@ test.describe('Global bilingual and theme controls', () => {
           await themeButton.click()
           if (theme === 'dark') await expect(page.locator('html')).toHaveClass(/\bdark\b/)
           else await expect(page.locator('html')).not.toHaveClass(/\bdark\b/)
+          await page.evaluate(() => document.fonts.ready)
+          await page.waitForLoadState('networkidle').catch(() => undefined)
           await expect(page).toHaveScreenshot(`${pageInfo.name}-${locale}-${theme}.png`, {
-            fullPage: true,
+            // Home is a long marketing page: full-page height varies with
+            // runner font metrics (CI ar height differed by 25px), so the
+            // home baseline is the viewport. Other pages stay full-page.
+            fullPage: pageInfo.name !== 'home',
             animations: 'disabled',
+            // Mask the footer copyright line: its year is date-dependent.
+            mask: [page.locator('footer .manjam-footer-bottom, footer .auth-copyright')],
             maxDiffPixelRatio: 0.02,
           })
         })

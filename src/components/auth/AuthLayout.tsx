@@ -43,7 +43,7 @@ export function AuthLayout({
             {children}
             {footer && <footer className="auth-footer">{footer}</footer>}
           </div>
-          <p className="auth-copyright">© {new Date().getFullYear()} {t('publicHome.brandName')}</p>
+          <p className="auth-copyright" suppressHydrationWarning>© {new Date().getFullYear()} {t('publicHome.brandName')}</p>
         </section>
       </div>
     </main>
